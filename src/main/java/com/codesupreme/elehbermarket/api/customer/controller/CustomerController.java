@@ -14,9 +14,11 @@ import java.util.List;
 public class CustomerController {
 
     private final CustomerService customerService;
+    private final com.codesupreme.elehbermarket.merchant.AppAuth appAuth;
 
     @PostMapping
     public ResponseEntity<CustomerDto> create(@RequestBody CustomerDto dto) {
+        dto.setId(null);
         return ResponseEntity.ok(customerService.createCustomer(dto));
     }
 
@@ -27,7 +29,9 @@ public class CustomerController {
 
     @PostMapping("/login")
     public ResponseEntity<CustomerDto> login(@RequestParam String phone, @RequestParam String password) {
-        return ResponseEntity.ok(customerService.login(phone, password));
+        CustomerDto dto=customerService.login(phone,password);
+        if(Boolean.TRUE.equals(dto.getIsDisable()))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED,"Hesab aktiv deyil.");
+        dto.setSessionToken(appAuth.issue("CUSTOMER",dto.getId()));return ResponseEntity.ok(dto);
     }
 
 

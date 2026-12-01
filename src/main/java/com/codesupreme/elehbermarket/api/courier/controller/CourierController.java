@@ -14,15 +14,19 @@ import java.util.List;
 public class CourierController {
 
     private final CourierService courierService;
+    private final com.codesupreme.elehbermarket.merchant.AppAuth appAuth;
 
     @PostMapping
     public ResponseEntity<CourierDto> create(@RequestBody CourierDto dto) {
+        dto.setId(null);
         return ResponseEntity.ok(courierService.createCourier(dto));
     }
 
     @PostMapping("/login")
     public ResponseEntity<CourierDto> login(@RequestParam String phone, @RequestParam String password) {
-        return ResponseEntity.ok(courierService.login(phone, password));
+        CourierDto dto=courierService.login(phone,password);
+        if(Boolean.TRUE.equals(dto.getIsDisable()))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED,"Hesab aktiv deyil.");
+        dto.setSessionToken(appAuth.issue("COURIER",dto.getId()));return ResponseEntity.ok(dto);
     }
 
 

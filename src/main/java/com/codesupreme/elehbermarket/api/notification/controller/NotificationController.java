@@ -14,15 +14,17 @@ import java.util.List;
 public class NotificationController {
 
     private final NotificationService service;
+    private final com.codesupreme.elehbermarket.merchant.AppAuth appAuth;
 
     @PostMapping
     public ResponseEntity<NotificationDto> create(@RequestBody NotificationDto dto) {
+        dto.setId(null);dto.setCustomerId(appAuth.current().getOwnerId());dto.setCourierId(null);
         return ResponseEntity.ok(service.createNotification(dto));
     }
 
     @GetMapping
     public ResponseEntity<List<NotificationDto>> getAll() {
-        return ResponseEntity.ok(service.getAllNotifications());
+        return ResponseEntity.ok(service.getAllNotifications().stream().filter(n->appAuth.current().getOwnerId().equals(n.getCustomerId())).toList());
     }
 
     @GetMapping("/{id}")

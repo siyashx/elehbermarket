@@ -32,7 +32,7 @@ public class OrderServiceImpl implements OrderService {
    return ProductItemDto.builder().productId(i.getProductId()).quantity(i.getQuantity()).product(p).build();}).toList();
   MerchantStore s=o.getStoreId()==null?null:stores.findById(o.getStoreId()).orElse(null);
   return OrderDto.builder().id(o.getId()).customerId(o.getCustomerId()).courierId(o.getCourierId()).products(items).date(o.getDate()).address(o.getAddress()).status(o.getStatus()).price(o.getPrice()).description(o.getDescription()).isDisable(o.getIsDisable()).createdAt(o.getCreatedAt())
-   .storeId(o.getStoreId()).storeName(s==null?"Ələhbər Market":s.getName()).storeAddress(s==null?"":s.getAddress()).storePhone(s==null?"":s.getPhone()).preparationStatus(o.getPreparationStatus()).build();
+   .storeId(o.getStoreId()).storeName(s==null?"Ələhbər Market":s.getName()).storeAddress(s==null?"":s.getAddress()).storePhone(s==null || !Objects.toString(s.getPhone(),"").matches("[0-9+ ]+")?"":s.getPhone()).preparationStatus(o.getPreparationStatus()).build();
  }
  @Transactional public OrderDto createOrder(OrderDto input) {
   if(input.getCustomerId()==null || customers.findById(input.getCustomerId()).filter(c->!Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Müştəri tapılmadı.");

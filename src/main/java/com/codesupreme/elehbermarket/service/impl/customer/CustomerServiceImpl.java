@@ -54,7 +54,7 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     public CustomerDto login(String phone, String password) {
         Customer customer = customerRepository.findByPhoneAndPassword(phone, password)
-                .orElseThrow(() -> new RuntimeException("İstifadəçi tapılmadı və ya şifrə yanlışdır"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED,"Telefon və ya şifrə yanlışdır."));
         return toDto(customer);
     }
 
@@ -70,7 +70,7 @@ public class CustomerServiceImpl implements CustomerService {
             customer.setFullName(dto.getFullName());
             customer.setPhone(dto.getPhone());
             customer.setImageUrl(dto.getImageUrl());
-            customer.setPassword(dto.getPassword());
+            if(dto.getPassword()!=null && !dto.getPassword().isEmpty()) customer.setPassword(dto.getPassword());
             customer.setAddress(dto.getAddress());
             customer.setIsDisable(dto.getIsDisable());
             return toDto(customerRepository.save(customer));

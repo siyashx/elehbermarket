@@ -54,7 +54,7 @@ public class CourierServiceImpl implements CourierService {
     @Override
     public CourierDto login(String phone, String password) {
         Courier courier = courierRepository.findByPhoneAndPassword(phone, password)
-                .orElseThrow(() -> new RuntimeException("İstifadəçi tapılmadı və ya şifrə yanlışdır"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED,"Telefon və ya şifrə yanlışdır."));
         return toDto(courier);
     }
 
@@ -70,7 +70,7 @@ public class CourierServiceImpl implements CourierService {
             courier.setFullName(dto.getFullName());
             courier.setPhone(dto.getPhone());
             courier.setImageUrl(dto.getImageUrl());
-            courier.setPassword(dto.getPassword());
+            if(dto.getPassword()!=null && !dto.getPassword().isEmpty()) courier.setPassword(dto.getPassword());
             courier.setIsRequest(dto.getIsRequest());
             courier.setIsDisable(dto.getIsDisable());
             return toDto(courierRepository.save(courier));

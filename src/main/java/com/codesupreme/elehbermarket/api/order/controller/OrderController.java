@@ -14,15 +14,18 @@ import java.util.List;
 public class OrderController {
 
     private final OrderService orderService;
+    private final com.codesupreme.elehbermarket.merchant.AppAuth appAuth;
 
     @PostMapping
     public ResponseEntity<OrderDto> create(@RequestBody OrderDto dto) {
+        dto.setCustomerId(appAuth.current().getOwnerId());
         return ResponseEntity.ok(orderService.createOrder(dto));
     }
 
     @GetMapping
     public ResponseEntity<List<OrderDto>> getAll() {
-        return ResponseEntity.ok(orderService.getAllOrders());
+        var session=appAuth.current();
+        return ResponseEntity.ok(orderService.getAllOrders().stream().filter(o->"CUSTOMER".equals(session.getRole())?session.getOwnerId().equals(o.getCustomerId()):session.getOwnerId().equals(o.getCourierId()) || ("CONFIRMED".equals(o.getStatus()) && o.getCourierId()==null && "READY".equals(o.getPreparationStatus()))).toList());
     }
 
     @GetMapping("/{id}")
@@ -32,6 +35,7 @@ public class OrderController {
 
     @PutMapping("/{id}")
     public ResponseEntity<OrderDto> update(@PathVariable Long id, @RequestBody OrderDto dto) {
+        dto.setCourierId(appAuth.current().getOwnerId());
         return ResponseEntity.ok(orderService.updateOrder(id, dto));
     }
 

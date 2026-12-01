@@ -10,14 +10,14 @@ Authenticated endpoints under `/merchant`: `GET/PUT /me`, `PUT /password` (`curr
 
 New orders start as `CONFIRMED` / `NEW`; a store accepts them (`PREPARING`) then marks them `READY`. Couriers can then change `CONFIRMED` → `DELIVERING` → `DELIVERED`. A store can cancel an unclaimed order (`CANCELLED`). Preparation changes create customer notifications. Order updates use database locks. Prices and item descriptions are saved as order snapshots; the server verifies totals and one-store-per-order constraints. Existing orders are migrated to `READY`.
 
-Customer and courier read/login contracts remain compatible. Legacy unauthenticated catalog writes and order deletion are disabled. Store isolation is enforced by the server for product/order reads and writes. Existing customer/courier authentication is still the legacy API contract; store session authentication does not replace it.
+Customer and courier login responses add `sessionToken`; pass it as a Bearer token for profile, order and notification requests. `POST /session/logout` revokes the app session. Customers read their own orders/notifications; couriers read ready unclaimed orders and their own deliveries. Contact access is limited to participants of visible orders. Password fields are write-only in JSON responses. Existing installed versions must be updated and users must sign in again. Legacy unauthenticated catalog writes, account directories and order deletion are disabled. Store isolation applies to server reads and writes, including the former public order endpoint.
 
 ## Deploy
 
 Secrets stay in `/root/secrets/elehbermarket.env`; keystores are ignored by Git. Required runtime variables: `SPRING_DATASOURCE_URL` (`jdbc:mariadb://...`), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `SERVER_SSL_KEY_STORE_PASSWORD`. Keep `SPRING_JPA_HIBERNATE_DDL_AUTO=validate`. Uploads persist in `/root/elehbermarket-data/uploads` mounted at `/app/uploads`.
 
 1. Commit and push locally; on VPS `/root/elehbermarket`, run `git pull --ff-only`.
-2. Before the first deployment of this version, take a database backup and apply `migrations/001_multistore.sql` as schema owner. This migration is additive and repeatable. It assigns the existing catalog/orders to store 1. The limited runtime DB user needs DML access to the new tables as well (existing database-wide DML grant already covers them).
+2. Before the first deployment of this version, take a database backup and apply `migrations/001_multistore.sql` and `migrations/002_app_sessions.sql` as schema owner. This migration is additive and repeatable. It assigns the existing catalog/orders to store 1. The limited runtime DB user needs DML access to the new tables as well (existing database-wide DML grant already covers them).
 3. Set a generated PBKDF2 password hash for the reserved `elehbermarket` store login, out of band; its migration default `!` cannot log in. Never commit the initial password.
 4. Run `./scripts/deploy.sh`. It runs tests, builds a versioned image, starts the container with host networking, waits for health, and restores the prior container if startup fails. Schema changes are not rolled back. The existing hourly TLS updater also includes this service.
 

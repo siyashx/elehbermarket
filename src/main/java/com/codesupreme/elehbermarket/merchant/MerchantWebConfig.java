@@ -7,7 +7,9 @@ import jakarta.servlet.http.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.nio.file.Path;
 @Configuration
+@lombok.RequiredArgsConstructor
 public class MerchantWebConfig implements WebMvcConfigurer {
+ private final AppAuth appAuth;
  @Value("${market.upload-dir}") private String uploads;
  public void addResourceHandlers(ResourceHandlerRegistry r){r.addResourceHandler("/media/**").addResourceLocations(Path.of(uploads).toAbsolutePath().toUri().toString()+"/");}
  public void addInterceptors(InterceptorRegistry r){
@@ -15,6 +17,7 @@ public class MerchantWebConfig implements WebMvcConfigurer {
    record Limit(long start,int count) {}
    private final ConcurrentHashMap<String,Limit> attempts=new ConcurrentHashMap<>();
    public boolean preHandle(HttpServletRequest req,HttpServletResponse res,Object handler)throws Exception {
+    appAuth.check(req);
     String path=req.getRequestURI(),method=req.getMethod();
     if(path.equals("/api/v9/category") || path.startsWith("/api/v9/category/"))if(!method.equals("GET") && !method.equals("OPTIONS")){res.sendError(403,"Kateqoriya dəyişikliklərinə icazə yoxdur.");return false;}
     if(method.equals("POST") && (path.equals("/api/v9/merchant/login") || path.equals("/api/v9/merchant/register"))){
