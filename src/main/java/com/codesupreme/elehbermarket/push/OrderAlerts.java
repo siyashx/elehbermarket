@@ -9,8 +9,9 @@ import java.time.Instant;
 public class OrderAlerts {
  private final MarketAlertRepository alerts;private final CourierRepository couriers;private final NotificationRepository legacy;
  private void add(String role,Long owner,Order o,String event,String message){
-  if(owner==null)return;Instant now=Instant.now();var a=new MarketAlert();a.setRole(role);a.setOwnerId(owner);a.setOrderId(o.getId());a.setEvent(event);a.setTitle("Sifariş #"+o.getId());a.setMessage(message);a.setCreatedAt(now);a.setNextAttemptAt(now);alerts.save(a);
-  if("CUSTOMER".equals(role))legacy.save(Notification.builder().customerId(owner).title(a.getTitle()).message(message).date(now.toString()).build());
+  if(owner==null)return;Instant now=Instant.now();var a=new MarketAlert();a.setRole(role);a.setOwnerId(owner);a.setOrderId(o.getId());a.setEvent(event);a.setTitle("Sifariş #"+o.getId());a.setMessage(message);a.setCreatedAt(now);a.setNextAttemptAt(now);
+  if("CUSTOMER".equals(role)){var n=legacy.save(Notification.builder().customerId(owner).title(a.getTitle()).message(message).date(now.toString()).build());a.setLegacyNotificationId(n.getId());}
+  alerts.save(a);
  }
  public void created(Order o){add("CUSTOMER",o.getCustomerId(),o,"CREATED","Sifarişiniz qəbul edildi.");add("MERCHANT",o.getStoreId(),o,"CREATED","Yeni sifariş daxil oldu. Hazırlamağa başlayın.");add("ADMIN",0L,o,"CREATED","Yeni sifariş yaradıldı.");}
  public void stage(Order o,String stage){
