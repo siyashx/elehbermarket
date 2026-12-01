@@ -32,6 +32,11 @@ class AdminApiTest {
   shop=new MerchantStore();shop.setName("Test store");shop.setPhone("994501234567");shop.setAddress("Baku");shop.setPasswordHash(MerchantAuth.passwordHash("ShopPassword123"));shop=stores.saveAndFlush(shop);
   category=categories.saveAndFlush(Category.builder().name("Milk").imageUrl("").build());
  }
+ @Test void matrixParametersCannotBypassPrivateRoutes()throws Exception{
+  mvc.perform(get("/api/v9/admin;matrix=yes/stores")).andExpect(status().isUnauthorized());
+  mvc.perform(get("/api/v9/customer;matrix=yes")).andExpect(status().isUnauthorized());
+  mvc.perform(post("/api/v9/category;matrix=yes").contentType("application/json").content("{\"name\":\"Forbidden\"}")).andExpect(status().isForbidden());
+ }
  @Test void privateEndpointsRequireAdmin()throws Exception{
   for(String path:List.of("dashboard","stores","products","categories","customers","couriers","orders"))mvc.perform(get("/api/v9/admin/"+path)).andExpect(status().isUnauthorized());
   Customer c=customers.saveAndFlush(Customer.builder().fullName("Test").phone("0001").password("secret").isDisable(false).build());String customer=appAuth.issue("CUSTOMER",c.getId());mvc.perform(get("/api/v9/admin/stores").header("Authorization","Bearer "+customer)).andExpect(status().isUnauthorized());

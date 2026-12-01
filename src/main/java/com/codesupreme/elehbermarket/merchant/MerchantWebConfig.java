@@ -18,9 +18,9 @@ public class MerchantWebConfig implements WebMvcConfigurer {
    record Limit(long start,int count) {}
    private final ConcurrentHashMap<String,Limit> attempts=new ConcurrentHashMap<>();
    public boolean preHandle(HttpServletRequest req,HttpServletResponse res,Object handler)throws Exception {
-    if(req.getRequestURI().startsWith("/api/v9/admin/") && !req.getMethod().equals("OPTIONS") && !(req.getRequestURI().equals("/api/v9/admin/login")&&req.getMethod().equals("POST")))adminAuth.require(req.getHeader("Authorization"));
+    if(handler instanceof org.springframework.web.method.HandlerMethod h && com.codesupreme.elehbermarket.admin.AdminController.class.isAssignableFrom(h.getBeanType()) && !h.getMethod().getName().equals("login"))adminAuth.require(req.getHeader("Authorization"));
     appAuth.check(req);
-    String path=req.getRequestURI(),method=req.getMethod();
+    String path=org.springframework.web.util.UrlPathHelper.defaultInstance.getLookupPathForRequest(req),method=req.getMethod();
     if(path.equals("/api/v9/category") || path.startsWith("/api/v9/category/"))if(!method.equals("GET") && !method.equals("OPTIONS")){res.sendError(403,"Kateqoriya dəyişikliklərinə icazə yoxdur.");return false;}
     if(method.equals("POST") && (path.equals("/api/v9/merchant/login") || path.equals("/api/v9/merchant/register") || path.equals("/api/v9/admin/login"))){
      long now=System.currentTimeMillis();if(attempts.size()>10000)attempts.entrySet().removeIf(e->now-e.getValue().start()>600000);

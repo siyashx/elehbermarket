@@ -35,7 +35,7 @@ public class AppAuth {
  public boolean visible(Order o,AppSession s){return "CUSTOMER".equals(s.getRole())?s.getOwnerId().equals(o.getCustomerId()):s.getOwnerId().equals(o.getCourierId()) || ("CONFIRMED".equals(o.getStatus()) && o.getCourierId()==null && "READY".equals(o.getPreparationStatus()));}
  public void logout(HttpServletRequest req){AppSession s=require(req.getHeader("Authorization"));sessions.deleteById(s.getTokenHash());}
  public void check(HttpServletRequest req) {
-  String path=req.getRequestURI(),method=req.getMethod();
+  String path=org.springframework.web.util.UrlPathHelper.defaultInstance.getLookupPathForRequest(req),method=req.getMethod();
   if(method.equals("OPTIONS"))return;
   boolean account=path.matches("/api/v9/(customer|courier)(/.*)?");
   if(account && method.equals("POST") && (path.matches("/api/v9/(customer|courier)") || path.endsWith("/login")))return;
