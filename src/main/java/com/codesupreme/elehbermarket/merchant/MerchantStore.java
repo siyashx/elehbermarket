@@ -9,4 +9,5 @@ public class MerchantStore {
  @Column(length=500) private String address;
  private String passwordHash;
  private boolean open = true;
+ private boolean disabled = false;
 }

@@ -15,6 +15,6 @@ public class ProductServiceImpl implements ProductService {
  public ProductDto createProduct(ProductDto dto){throw forbidden();}
  public ProductDto updateProduct(Long id,ProductDto dto){throw forbidden();}
  public void deleteProduct(Long id){throw forbidden();}
- public List<ProductDto> getAllProducts(){return products.findAll().stream().filter(p->!Boolean.TRUE.equals(p.getArchived()) && !Boolean.FALSE.equals(p.getAvailable()) && (p.getStore()==null || p.getStore().isOpen())).map(CatalogMapping::dto).toList();}
+ public List<ProductDto> getAllProducts(){return products.findAll().stream().filter(p->!Boolean.TRUE.equals(p.getArchived()) && !Boolean.FALSE.equals(p.getAvailable()) && (p.getStore()==null || (p.getStore().isOpen() && !p.getStore().isDisabled()))).map(CatalogMapping::dto).toList();}
  public ProductDto getProductById(Long id){return products.findById(id).filter(p->!Boolean.TRUE.equals(p.getArchived()) && !Boolean.FALSE.equals(p.getAvailable())).map(CatalogMapping::dto).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Məhsul tapılmadı."));}
 }

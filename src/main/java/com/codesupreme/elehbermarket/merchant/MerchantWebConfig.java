@@ -10,6 +10,7 @@ import java.nio.file.Path;
 @lombok.RequiredArgsConstructor
 public class MerchantWebConfig implements WebMvcConfigurer {
  private final AppAuth appAuth;
+ private final com.codesupreme.elehbermarket.admin.AdminAuth adminAuth;
  @Value("${market.upload-dir}") private String uploads;
  public void addResourceHandlers(ResourceHandlerRegistry r){r.addResourceHandler("/media/**").addResourceLocations(Path.of(uploads).toAbsolutePath().toUri().toString()+"/");}
  public void addInterceptors(InterceptorRegistry r){
@@ -17,10 +18,11 @@ public class MerchantWebConfig implements WebMvcConfigurer {
    record Limit(long start,int count) {}
    private final ConcurrentHashMap<String,Limit> attempts=new ConcurrentHashMap<>();
    public boolean preHandle(HttpServletRequest req,HttpServletResponse res,Object handler)throws Exception {
+    if(req.getRequestURI().startsWith("/api/v9/admin/") && !req.getMethod().equals("OPTIONS") && !(req.getRequestURI().equals("/api/v9/admin/login")&&req.getMethod().equals("POST")))adminAuth.require(req.getHeader("Authorization"));
     appAuth.check(req);
     String path=req.getRequestURI(),method=req.getMethod();
     if(path.equals("/api/v9/category") || path.startsWith("/api/v9/category/"))if(!method.equals("GET") && !method.equals("OPTIONS")){res.sendError(403,"Kateqoriya dəyişikliklərinə icazə yoxdur.");return false;}
-    if(method.equals("POST") && (path.equals("/api/v9/merchant/login") || path.equals("/api/v9/merchant/register"))){
+    if(method.equals("POST") && (path.equals("/api/v9/merchant/login") || path.equals("/api/v9/merchant/register") || path.equals("/api/v9/admin/login"))){
      long now=System.currentTimeMillis();if(attempts.size()>10000)attempts.entrySet().removeIf(e->now-e.getValue().start()>600000);
      Limit limit=attempts.compute(req.getRemoteAddr(),(key,old)->old==null || now-old.start()>600000?new Limit(now,1):new Limit(old.start(),old.count()+1));
      if(limit.count()>30){res.sendError(429,"Çox sayda cəhd. 10 dəqiqə sonra yoxlayın.");return false;}

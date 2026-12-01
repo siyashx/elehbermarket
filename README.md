@@ -22,3 +22,13 @@ Secrets stay in `/root/secrets/elehbermarket.env`; keystores are ignored by Git.
 4. Run `./scripts/deploy.sh`. It runs tests, builds a versioned image, starts the container with host networking, waits for health, and restores the prior container if startup fails. Schema changes are not rolled back. The existing hourly TLS updater also includes this service.
 
 Run unit tests with `./mvnw test`. Use an isolated database for development; production schema is never created by the application.
+
+## Flutter admin panel
+
+The administrator app uses Android/iOS ID `com.bakuappcraft.elehbermarketadmin`. Administrative APIs are under `/api/v9/admin` and require a separate ADMIN session; customer, courier and merchant tokens cannot access them. There is no public admin signup. The reserved admin account is provisioned through `migrations/003_admin.sql`; set its generated PBKDF2 hash out of band. The default `!` cannot log in.
+
+`POST /admin/login` accepts `username,password`; it returns `token,admin`. Tokens expire after 12 hours. `GET /admin/me`, `POST /admin/logout`, `PUT /admin/password` (current/new password; 12+ characters) manage the administrator session. Changing the admin password revokes all its sessions.
+
+Admin resources: dashboard counts; stores (create/read/edit/open/close/block/password reset); categories (create/edit/delete when unused, with product category renames propagated transactionally); products (create/edit/archive/restore, assigned to a store); customers and couriers (read/edit/block/password reset); orders (read/detail/cancel unclaimed orders/delete completed or cancelled orders); image uploads. Existing passwords/hashes are never returned. Product ownership cannot be moved by editing, and historical order snapshots are retained when catalog data changes.
+
+Apply `003_admin.sql` as schema owner after pulling and before `scripts/deploy.sh`. This adds `admin_users` and `merchant_stores.disabled`. Store blocking revokes merchant sessions and hides its catalog while allowing the administrator to manage its records. Shared image handling and product validation are used by both merchant and admin endpoints. Existing customer/courier and merchant API paths retain their scoped permissions.

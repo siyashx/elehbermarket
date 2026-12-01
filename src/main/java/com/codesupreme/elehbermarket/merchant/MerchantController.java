@@ -18,6 +18,7 @@ import java.util.*;
 @RestController @RequestMapping("/api/v9/merchant") @RequiredArgsConstructor
 public class MerchantController {
  private final MerchantAuth auth;
+ private final CatalogEditor catalogEditor;
  private final StoreRepository stores;
  private final ProductRepository products;
  private final CategoryRepository categories;
@@ -51,21 +52,12 @@ public class MerchantController {
  }
  @GetMapping("/products") public List<ProductDto> products(@RequestHeader(value="Authorization",required=false) String token){return products.findByStoreId(auth.require(token).getId()).stream().map(CatalogMapping::dto).toList();}
  private Product ownedProduct(Long id,Long storeId){return products.findById(id).filter(p->storeId.equals(p.getStoreId())).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Məhsul tapılmadı."));}
- private void fill(Product p,ProductDto input) {
-  p.setName(MerchantAuth.required(input.getName(),200,"Məhsul adı"));
-  if(input.getPrice()==null || !Double.isFinite(input.getPrice()) || input.getPrice()<0.01 || input.getPrice()>999999 || Math.abs(input.getPrice()*100-Math.round(input.getPrice()*100))>0.00001)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Qiymət ən çox iki qəpik rəqəmi ilə 0.01–999999 ₼ olmalıdır.");
-  p.setPrice(input.getPrice());p.setUnit(MerchantAuth.required(input.getUnit(),100,"Ölçü vahidi"));
-  String category=MerchantAuth.required(input.getCategory(),255,"Kateqoriya");
-  if(categories.findAll().stream().noneMatch(c->category.equals(c.getName())))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Kateqoriya tapılmadı.");p.setCategory(category);
-  String image=input.getImageUrl()==null?"":input.getImageUrl().trim();
-  if(image.length()>255 || (!image.isEmpty() && !image.startsWith("https://")))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Şəkil HTTPS ünvanı olmalıdır (ən çox 255 simvol).");
-  p.setImageUrl(image);p.setAvailable(!Boolean.FALSE.equals(input.getAvailable()));p.setArchived(Boolean.TRUE.equals(input.getArchived()));
- }
+
  @PostMapping("/products") @Transactional public ProductDto create(@RequestHeader(value="Authorization",required=false) String token,@RequestBody ProductDto input){
-  MerchantStore s=auth.require(token);Product p=new Product();p.setStoreId(s.getId());p.setStore(s);fill(p,input);return CatalogMapping.dto(products.save(p));
+  MerchantStore s=auth.require(token);Product p=new Product();p.setStoreId(s.getId());p.setStore(s);catalogEditor.apply(p,input);return CatalogMapping.dto(products.save(p));
  }
  @PutMapping("/products/{id}") @Transactional public ProductDto update(@RequestHeader(value="Authorization",required=false) String token,@PathVariable Long id,@RequestBody ProductDto input){
-  Product p=ownedProduct(id,auth.require(token).getId());fill(p,input);return CatalogMapping.dto(products.save(p));
+  Product p=ownedProduct(id,auth.require(token).getId());catalogEditor.apply(p,input);return CatalogMapping.dto(products.save(p));
  }
  @DeleteMapping("/products/{id}") @Transactional public void archive(@RequestHeader(value="Authorization",required=false) String token,@PathVariable Long id){Product p=ownedProduct(id,auth.require(token).getId());p.setArchived(true);products.save(p);}
  @GetMapping("/orders") @Transactional(readOnly=true) public List<OrderDto> orders(@RequestHeader(value="Authorization",required=false) String token){return orders.findByStoreId(auth.require(token).getId()).stream().sorted(Comparator.comparing(Order::getId).reversed()).map(orderService::dto).toList();}

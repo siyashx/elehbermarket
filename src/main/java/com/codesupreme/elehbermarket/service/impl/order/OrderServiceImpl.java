@@ -41,7 +41,7 @@ public class OrderServiceImpl implements OrderService {
   for(ProductItemDto line:input.getProducts()) {
    if(line.getProductId()==null || !ids.add(line.getProductId()) || line.getQuantity()==null || line.getQuantity()<1 || line.getQuantity()>999)throw bad("Məhsul miqdarı düzgün deyil.");
    Product p=products.findById(line.getProductId()).orElseThrow(()->bad("Məhsul artıq mövcud deyil."));
-   if(Boolean.TRUE.equals(p.getArchived()) || Boolean.FALSE.equals(p.getAvailable()) || p.getStore()==null || !p.getStore().isOpen())throw bad("Məhsul hazırda satışda deyil: "+p.getName());
+   if(Boolean.TRUE.equals(p.getArchived()) || Boolean.FALSE.equals(p.getAvailable()) || p.getStore()==null || (!p.getStore().isOpen() || p.getStore().isDisabled()))throw bad("Məhsul hazırda satışda deyil: "+p.getName());
    if(storeId==null)storeId=p.getStoreId();else if(!storeId.equals(p.getStoreId()))throw bad("Bir sifarişdə yalnız bir mağazanın məhsulları ola bilər.");
    subtotal=subtotal.add(BigDecimal.valueOf(p.getPrice()).multiply(BigDecimal.valueOf(line.getQuantity())));
    lines.add(ProductItem.builder().productId(p.getId()).quantity(line.getQuantity()).snapshotName(p.getName()).snapshotPrice(p.getPrice()).snapshotUnit(p.getUnit()).snapshotImageUrl(p.getImageUrl()).snapshotCategory(p.getCategory()).build());

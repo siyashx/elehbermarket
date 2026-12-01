@@ -26,7 +26,8 @@ public class MerchantAuth {
   try{return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();}
   catch(Exception e){throw new IllegalStateException(e);} finally {spec.clearPassword();}
  }
- private boolean matches(String password,String hash) {
+ public static boolean verifyPassword(String password,String hash) {
+  if(password==null || password.length()>128 || hash==null)return false;
   try {String[] p=hash.split(":");return MessageDigest.isEqual(derive(password,Base64.getDecoder().decode(p[0])),Base64.getDecoder().decode(p[1]));}
   catch(Exception e){return false;}
  }
@@ -38,7 +39,8 @@ public class MerchantAuth {
   if(header==null || !header.startsWith("Bearer ")) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Hesabınıza daxil olun.");
   MerchantSession session=sessions.findById(digest(header.substring(7))).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Sessiya bitib."));
   if(session.getExpiresAt().isBefore(Instant.now())) {sessions.delete(session);throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Sessiya bitib.");}
-  return stores.findById(session.getStoreId()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+  MerchantStore store=stores.findById(session.getStoreId()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+  if(store.isDisabled())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Mağaza hesabı bloklanıb.");return store;
  }
  public static String phone(String raw) {
   String v=raw==null?"":raw.trim();
@@ -54,7 +56,8 @@ public class MerchantAuth {
  }
  public LoginView login(String phone,String password) {
   MerchantStore store=stores.findByPhone(phone(phone)).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Telefon və ya şifrə yanlışdır."));
-  if(password==null || password.length()>128 || !matches(password,store.getPasswordHash()))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Telefon və ya şifrə yanlışdır.");
+  if(password==null || password.length()>128 || !verifyPassword(password,store.getPasswordHash()))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Telefon və ya şifrə yanlışdır.");
+  if(store.isDisabled())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Mağaza hesabı bloklanıb.");
   return session(store);
  }
  public LoginView session(MerchantStore store) {
@@ -63,5 +66,5 @@ public class MerchantAuth {
   return new LoginView(token,view(store));
  }
  public void logout(String header) {require(header);sessions.deleteById(digest(header.substring(7)));}
- public boolean passwordMatches(String password,MerchantStore s) {return password!=null && password.length()<=128 && matches(password,s.getPasswordHash());}
+ public boolean passwordMatches(String password,MerchantStore s) {return password!=null && password.length()<=128 && verifyPassword(password,s.getPasswordHash());}
 }
