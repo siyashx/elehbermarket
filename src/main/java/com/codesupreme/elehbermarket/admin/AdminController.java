@@ -26,8 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
 @RestController @RequestMapping("/api/v9/admin") @RequiredArgsConstructor
 public class AdminController {
- private final AdminAuth auth;
- private final AdminUserRepository admins;
  private final AppSessionRepository appSessions;
  private final SessionRepository merchantSessions;
  private final StoreRepository stores;
@@ -42,22 +40,12 @@ public class AdminController {
  private final NotificationRepository notifications;
  private final CatalogEditor editor;
  private final ImageStorage images;
- public record Credentials(String username,String password) {}
- public record Password(String currentPassword,String password) {}
  public record StoreInput(String name,String phone,String address,Boolean open,Boolean disabled,String password) {}
  public record StoreView(Long id,String name,String phone,String address,boolean open,boolean disabled,long productCount,long orderCount) {}
  public record CategoryInput(String name,String imageUrl) {}
  public record AccountInput(String fullName,String address,String password,Boolean isDisable,Boolean isRequest) {}
  private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Məlumat tapılmadı.");}
  private static ResponseStatusException conflict(String message){return new ResponseStatusException(HttpStatus.CONFLICT,message);}
- @PostMapping("/login") public AdminAuth.Login login(@RequestBody Credentials input){return auth.login(input.username(),input.password());}
- @GetMapping("/me") public AdminAuth.View me(@RequestHeader("Authorization") String token){return auth.view(auth.require(token));}
- @PostMapping("/logout") public void logout(@RequestHeader("Authorization") String token){auth.logout(token);}
- @PutMapping("/password") @Transactional public void password(@RequestHeader("Authorization") String token,@RequestBody Password input){
-  AdminUser user=auth.require(token);if(!MerchantAuth.verifyPassword(input.currentPassword(),user.getPasswordHash()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cari şifrə yanlışdır.");
-  if(input.password()==null||input.password().length()<12||input.password().length()>128)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Admin şifrəsi 12–128 simvol olmalıdır.");
-  user.setPasswordHash(MerchantAuth.passwordHash(input.password()));admins.save(user);appSessions.deleteByRoleAndOwnerId("ADMIN",user.getId());
- }
  @GetMapping("/dashboard") @Transactional(readOnly=true) public Map<String,Object> dashboard(){
   var os=orders.findAll();var ss=stores.findAll();var ps=products.findAll();var cs=customers.findAll();var rs=couriers.findAll();Map<String,Object> result=new LinkedHashMap<>();
   result.put("stores",ss.size());result.put("products",ps.stream().filter(p->!Boolean.TRUE.equals(p.getArchived())).count());result.put("categories",categories.count());result.put("customers",cs.size());result.put("couriers",rs.size());result.put("orders",os.size());
