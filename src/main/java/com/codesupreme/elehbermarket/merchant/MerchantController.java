@@ -18,6 +18,7 @@ import java.util.*;
 @RestController @RequestMapping("/api/v9/merchant") @RequiredArgsConstructor
 public class MerchantController {
  private final MerchantAuth auth;
+ private final com.codesupreme.elehbermarket.push.OrderAlerts alerts;
  private final CatalogEditor catalogEditor;
  private final StoreRepository stores;
  private final ProductRepository products;
@@ -75,8 +76,7 @@ public class MerchantController {
   else if(("NEW".equals(current) && "PREPARING".equals(next)) || ("PREPARING".equals(current) && "READY".equals(next)))o.setPreparationStatus(next);
   else throw new ResponseStatusException(HttpStatus.CONFLICT,"Sifarişin hazırlanma mərhələsi dəyişib.");
   orders.save(o);
-  String text="CANCELLED".equals(next)?"Mağaza sifarişinizi ləğv etdi.":"READY".equals(next)?"Sifarişiniz hazırdır, kuryer gözlənilir.":"Mağaza sifarişinizi hazırlayır.";
-  notifications.save(com.codesupreme.elehbermarket.model.notification.Notification.builder().customerId(o.getCustomerId()).title("Sifariş #"+o.getId()).message(text).date(java.time.Instant.now().toString()).build());
+  alerts.stage(o,next);
   return orderService.dto(o);
  }
 }

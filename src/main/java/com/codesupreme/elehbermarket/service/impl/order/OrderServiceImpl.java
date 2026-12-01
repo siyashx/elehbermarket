@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.util.*;
 @Service @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
+ private final com.codesupreme.elehbermarket.push.OrderAlerts alerts;
  private final OrderRepository orders;
  private final ProductRepository products;
  private final StoreRepository stores;
@@ -51,7 +52,7 @@ public class OrderServiceImpl implements OrderService {
   double total=subtotal.add(BigDecimal.valueOf(fee)).doubleValue();
   if(input.getPrice()==null || Math.abs(input.getPrice()-total)>0.009)throw bad("Məhsul qiyməti dəyişib. Səbəti yeniləyin.");
   Order o=Order.builder().customerId(input.getCustomerId()).products(lines).date(java.time.Instant.now().toString()).address(MerchantAuth.required(input.getAddress(),2000,"Ünvan")).status("CONFIRMED").price(total).description(input.getDescription()==null?"":input.getDescription().substring(0,Math.min(255,input.getDescription().length()))).isDisable(false).storeId(storeId).preparationStatus("NEW").build();
-  return dto(orders.save(o));
+  orders.save(o);alerts.created(o);return dto(o);
  }
  @Transactional(readOnly=true) public OrderDto getOrderById(Long id){return dto(orders.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)));}
  @Transactional(readOnly=true) public List<OrderDto> getAllOrders(){return orders.findAll().stream().map(this::dto).toList();}
@@ -62,7 +63,7 @@ public class OrderServiceImpl implements OrderService {
   if("DELIVERING".equals(status) && "CONFIRMED".equals(o.getStatus()) && o.getCourierId()==null && (o.getStoreId()==null || "READY".equals(o.getPreparationStatus()))) {o.setCourierId(courier);o.setStatus(status);}
   else if("DELIVERED".equals(status) && "DELIVERING".equals(o.getStatus()) && courier.equals(o.getCourierId()))o.setStatus(status);
   else throw bad("Sifarişin vəziyyəti dəyişib və ya sifariş hazır deyil.");
-  return dto(orders.save(o));
+  orders.save(o);alerts.stage(o,status);return dto(o);
  }
  public void deleteOrder(Long id){throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Sifarişi mağaza hesabından ləğv edin.");}
 }

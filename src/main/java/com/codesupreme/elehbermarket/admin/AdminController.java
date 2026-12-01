@@ -27,6 +27,7 @@ import java.util.*;
 @RestController @RequestMapping("/api/v9/admin") @RequiredArgsConstructor
 public class AdminController {
  private final AppSessionRepository appSessions;
+ private final com.codesupreme.elehbermarket.push.OrderAlerts alerts;
  private final SessionRepository merchantSessions;
  private final StoreRepository stores;
  private final ProductRepository products;
@@ -110,7 +111,7 @@ public class AdminController {
  }
  @PutMapping("/orders/{id}/cancel") @Transactional public OrderDto cancel(@PathVariable Long id){
   Order o=orders.lockById(id).orElseThrow(AdminController::missing);if(!"CONFIRMED".equals(o.getStatus())||o.getCourierId()!=null)throw conflict("Yalnız kuryerə verilməmiş sifarişi ləğv etmək olar.");o.setStatus("CANCELLED");orders.save(o);
-  notifications.save(Notification.builder().customerId(o.getCustomerId()).title("Sifariş #"+id).message("Sifarişiniz administrator tərəfindən ləğv edildi.").date(java.time.Instant.now().toString()).build());return orderService.dto(o);
+  alerts.stage(o,"CANCELLED");return orderService.dto(o);
  }
  @DeleteMapping("/orders/{id}") @Transactional public void deleteOrder(@PathVariable Long id){Order o=orders.lockById(id).orElseThrow(AdminController::missing);if(!List.of("DELIVERED","CANCELLED").contains(o.getStatus()))throw conflict("Aktiv sifarişi silmək olmaz. Əvvəl sifarişi ləğv edin.");orders.delete(o);}
  @PostMapping("/images") public Map<String,String> image(@RequestParam("file") MultipartFile file)throws java.io.IOException{return images.save(file);}

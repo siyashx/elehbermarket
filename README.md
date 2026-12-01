@@ -30,3 +30,25 @@ The administrator app uses Android/iOS ID `com.bakuappcraft.elehbermarketadmin` 
 Admin resources: dashboard counts; stores (create/read/edit/open/close/block/password reset); categories (create/edit/delete when unused, with product category renames propagated transactionally); products (create/edit/archive/restore, assigned to a store); customers and couriers (read/edit/block/password reset); orders (read/detail/cancel unclaimed orders/delete completed or cancelled orders); image uploads. Existing passwords/hashes are never returned. Product ownership cannot be moved by editing, and historical order snapshots are retained when catalog data changes.
 
 Existing installations retain the historical `admin_users` table from `003_admin.sql`, but it is no longer used. `merchant_stores.disabled` from that migration is still required. No new schema migration is needed for direct entry. Store blocking revokes merchant sessions and hides its catalog while allowing the administrator to manage its records. Shared image handling and product validation are used by both merchant and admin endpoints. Existing customer/courier and merchant API paths retain their scoped permissions.
+
+## FCM and notification inboxes
+
+Four Flutter apps share the private push API. Customer/courier/merchant support Android+iOS; admin supports Android push only and keeps direct entry.
+
+`POST /push/devices?role=CUSTOMER|COURIER|MERCHANT|ADMIN` registers `{token,platform}`. DELETE on the same route removes the current owner's device. Identity is derived from Bearer sessions (customer/courier/store) or the existing `X-Admin-App-Key`; a caller cannot supply another owner ID. Tokens are bound to their login session and revoked/blocked/expired sessions are excluded before dispatch. Account switches rebind a token to one owner.
+
+`GET /push/inbox?role=...` returns `{items,unread}`, with the last 100 owned alerts. `PUT /push/inbox/{id}/read` and `/push/inbox/read-all` mark only the current owner's alerts as read.
+
+| Order event | Recipients |
+| --- | --- |
+| Created | Customer, owning store, admin |
+| Preparing | Customer, admin |
+| Ready | Customer, active couriers, admin |
+| Picked up / Delivered | Customer, owning store, assigned courier, admin |
+| Cancelled | Customer, owning store, admin |
+
+Inbox/outbox records are saved in the order transaction. A scheduled worker only sees committed rows, sends with Firebase HTTP v1 through the Admin SDK, retries transient failures, removes unregistered devices, and records successful device deliveries to avoid re-sending to them when another device fails. Already claimed ready-order pushes are suppressed. Order operations never wait for Firebase. The worker skips historical alerts and devices registered after an event; the inbox remains available when push is denied.
+
+Before deploying, back up the DB and apply `migrations/004_push_notifications.sql` as schema owner. It adds push device, alert and delivery-receipt tables and preserves legacy customer inbox entries as read without sending old pushes. Runtime credentials: `GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-adminsdk.json`, `FIREBASE_PROJECT_ID=bakuappcraft-notifications`. Deployment mounts `/root/secrets/firebase-adminsdk.json` read-only. The service account stays outside Git and apps; only Firebase client configuration is in the native projects.
+
+Flutter shared package: `../packages/market_notifications` relative to each app. It handles permission, token rotation, foreground Android notifications, iOS presentation, background/terminated taps, order navigation, unread inbox and session changes. iOS requires 15.0+ for the Firebase SDK; push entitlement and remote-notification background mode are configured for three non-admin apps. Android compileSdk 37 is required by the notification plugin.

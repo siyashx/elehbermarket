@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 test -s keystore.p12
 test -s src/main/resources/keystore.p12
 test -s /root/secrets/elehbermarket.env
+test -s /root/secrets/firebase-adminsdk.json
 ./mvnw clean install
 version="elehbermarket:$(git rev-parse --short HEAD)"
 docker build -t "$version" -t elehbermarket .
@@ -22,7 +23,8 @@ rollback() {
 if ! docker run --network=host --name elehbermarket --restart=unless-stopped \
  --memory=1g --memory-swap=1536m --log-opt max-size=10m --log-opt max-file=3 \
  --env-file /root/secrets/elehbermarket.env \
- -v /root/elehbermarket-data/uploads:/app/uploads -d "$version"; then
+ -v /root/elehbermarket-data/uploads:/app/uploads \
+ -v /root/secrets/firebase-adminsdk.json:/run/secrets/firebase-adminsdk.json:ro -d "$version"; then
  rollback; exit 1
 fi
 for attempt in $(seq 1 90); do
