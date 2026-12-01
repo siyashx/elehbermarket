@@ -32,6 +32,7 @@ for attempt in $(seq 1 90); do
   printf 'Deployment healthy: %s\n' "$version"
   exit 0
  fi
+ if [ "$health" = unhealthy ] || [ "$(docker inspect --format '{{.RestartCount}}' elehbermarket)" != 0 ]; then break; fi
  if [ "$(docker inspect --format '{{.State.Running}}' elehbermarket)" != true ]; then break; fi
  sleep 3
 done

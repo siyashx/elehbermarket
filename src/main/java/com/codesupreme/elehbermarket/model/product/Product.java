@@ -25,6 +25,7 @@ public class Product {
     private String imageUrl;
 
     private String category;
+    @Column(name="store_id")
     private Long storeId;
     private Boolean available;
     private Boolean archived;
