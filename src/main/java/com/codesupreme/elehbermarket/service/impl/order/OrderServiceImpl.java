@@ -1,121 +1,68 @@
 package com.codesupreme.elehbermarket.service.impl.order;
-
 import com.codesupreme.elehbermarket.dao.order.OrderRepository;
 import com.codesupreme.elehbermarket.dao.product.ProductRepository;
-import com.codesupreme.elehbermarket.dto.order.OrderDto;
-import com.codesupreme.elehbermarket.dto.order.ProductItemDto;
+import com.codesupreme.elehbermarket.dto.order.*;
 import com.codesupreme.elehbermarket.dto.product.ProductDto;
-import com.codesupreme.elehbermarket.model.order.Order;
-import com.codesupreme.elehbermarket.model.order.ProductItem;
+import com.codesupreme.elehbermarket.model.order.*;
 import com.codesupreme.elehbermarket.model.product.Product;
+import com.codesupreme.elehbermarket.merchant.*;
+import com.codesupreme.elehbermarket.dao.courier.CourierRepository;
+import com.codesupreme.elehbermarket.dao.customer.CustomerRepository;
 import com.codesupreme.elehbermarket.service.inter.order.OrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
-import java.util.stream.Collectors;
-
-@Service
-@RequiredArgsConstructor
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import java.math.BigDecimal;
+import java.util.*;
+@Service @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
-
-    private final OrderRepository orderRepository;
-    private final ProductRepository productRepository;
-
-    private OrderDto toDto(Order order) {
-        List<ProductItemDto> productItemDtos = order.getProducts().stream().map(item -> {
-            ProductDto productDto = getProductDtoById(item.getProductId());
-            return ProductItemDto.builder()
-                    .productId(item.getProductId())
-                    .quantity(item.getQuantity())
-                    .product(productDto)
-                    .build();
-        }).collect(Collectors.toList());
-
-        return OrderDto.builder()
-                .id(order.getId())
-                .customerId(order.getCustomerId())
-                .courierId(order.getCourierId())
-                .products(productItemDtos)
-                .date(order.getDate())
-                .address(order.getAddress())
-                .status(order.getStatus())
-                .price(order.getPrice())
-                .description(order.getDescription())
-                .isDisable(order.getIsDisable())
-                .createdAt(order.getCreatedAt())
-                .build();
-    }
-
-
-    private Order toEntity(OrderDto dto) {
-        List<ProductItem> items = dto.getProducts().stream().map(itemDto ->
-                ProductItem.builder()
-                        .productId(itemDto.getProductId()) // buradan gəlir artıq
-                        .quantity(itemDto.getQuantity())
-                        .build()
-        ).collect(Collectors.toList());
-
-        return Order.builder()
-                .id(dto.getId())
-                .customerId(dto.getCustomerId())
-                .courierId(dto.getCourierId())
-                .products(items)
-                .date(dto.getDate())
-                .address(dto.getAddress())
-                .status(dto.getStatus())
-                .price(dto.getPrice())
-                .description(dto.getDescription())
-                .isDisable(dto.getIsDisable())
-                .build();
-    }
-
-
-    private ProductDto getProductDtoById(Long id) {
-        return productRepository.findById(id)
-                .map(product -> ProductDto.builder()
-                        .id(product.getId())
-                        .name(product.getName())
-                        .price(product.getPrice())
-                        .unit(product.getUnit())
-                        .imageUrl(product.getImageUrl())
-                        .category(product.getCategory())
-                        .build())
-                .orElseThrow(() -> new RuntimeException("Product not found with id: " + id));
-    }
-
-    @Override
-    public OrderDto createOrder(OrderDto dto) {
-        return toDto(orderRepository.save(toEntity(dto)));
-    }
-
-    @Override
-    public OrderDto getOrderById(Long id) {
-        return orderRepository.findById(id).map(this::toDto).orElse(null);
-    }
-
-    @Override
-    public List<OrderDto> getAllOrders() {
-        return orderRepository.findAll().stream().map(this::toDto).collect(Collectors.toList());
-    }
-
-    @Override
-    public OrderDto updateOrder(Long id, OrderDto dto) {
-        return orderRepository.findById(id).map(order -> {
-            order.setCustomerId(dto.getCustomerId());
-            order.setCourierId(dto.getCourierId());
-            order.setDate(dto.getDate());
-            order.setAddress(dto.getAddress());
-            order.setStatus(dto.getStatus());
-            order.setPrice(dto.getPrice());
-            order.setDescription(dto.getDescription());
-            order.setIsDisable(dto.getIsDisable());
-            return toDto(orderRepository.save(order));
-        }).orElse(null);
-    }
-
-    @Override
-    public void deleteOrder(Long id) {
-        orderRepository.deleteById(id);
-    }
+ private final OrderRepository orders;
+ private final ProductRepository products;
+ private final StoreRepository stores;
+ private final CourierRepository couriers;
+ private final CustomerRepository customers;
+ private static ResponseStatusException bad(String message){return new ResponseStatusException(HttpStatus.CONFLICT,message);}
+ public OrderDto dto(Order o) {
+  List<ProductItemDto> items=o.getProducts().stream().map(i->{
+   ProductDto p;
+   if(i.getSnapshotName()!=null) p=ProductDto.builder().id(i.getProductId()).name(i.getSnapshotName()).price(i.getSnapshotPrice()).unit(i.getSnapshotUnit()).imageUrl(i.getSnapshotImageUrl()).category(i.getSnapshotCategory()).storeId(o.getStoreId()).build();
+   else p=products.findById(i.getProductId()).map(CatalogMapping::dto).orElse(ProductDto.builder().id(i.getProductId()).name("Silinmiş məhsul").price(0.0).build());
+   return ProductItemDto.builder().productId(i.getProductId()).quantity(i.getQuantity()).product(p).build();}).toList();
+  MerchantStore s=o.getStoreId()==null?null:stores.findById(o.getStoreId()).orElse(null);
+  return OrderDto.builder().id(o.getId()).customerId(o.getCustomerId()).courierId(o.getCourierId()).products(items).date(o.getDate()).address(o.getAddress()).status(o.getStatus()).price(o.getPrice()).description(o.getDescription()).isDisable(o.getIsDisable()).createdAt(o.getCreatedAt())
+   .storeId(o.getStoreId()).storeName(s==null?"Ələhbər Market":s.getName()).storeAddress(s==null?"":s.getAddress()).storePhone(s==null?"":s.getPhone()).preparationStatus(o.getPreparationStatus()).build();
+ }
+ @Transactional public OrderDto createOrder(OrderDto input) {
+  if(input.getCustomerId()==null || customers.findById(input.getCustomerId()).filter(c->!Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Müştəri tapılmadı.");
+  if(input.getProducts()==null || input.getProducts().isEmpty() || input.getProducts().size()>200)throw bad("Səbət boşdur və ya çox böyükdür.");
+  List<ProductItem> lines=new ArrayList<>();Long storeId=null;BigDecimal subtotal=BigDecimal.ZERO;Set<Long> ids=new HashSet<>();
+  for(ProductItemDto line:input.getProducts()) {
+   if(line.getProductId()==null || !ids.add(line.getProductId()) || line.getQuantity()==null || line.getQuantity()<1 || line.getQuantity()>999)throw bad("Məhsul miqdarı düzgün deyil.");
+   Product p=products.findById(line.getProductId()).orElseThrow(()->bad("Məhsul artıq mövcud deyil."));
+   if(Boolean.TRUE.equals(p.getArchived()) || Boolean.FALSE.equals(p.getAvailable()) || p.getStore()==null || !p.getStore().isOpen())throw bad("Məhsul hazırda satışda deyil: "+p.getName());
+   if(storeId==null)storeId=p.getStoreId();else if(!storeId.equals(p.getStoreId()))throw bad("Bir sifarişdə yalnız bir mağazanın məhsulları ola bilər.");
+   subtotal=subtotal.add(BigDecimal.valueOf(p.getPrice()).multiply(BigDecimal.valueOf(line.getQuantity())));
+   lines.add(ProductItem.builder().productId(p.getId()).quantity(line.getQuantity()).snapshotName(p.getName()).snapshotPrice(p.getPrice()).snapshotUnit(p.getUnit()).snapshotImageUrl(p.getImageUrl()).snapshotCategory(p.getCategory()).build());
+  }
+  if(subtotal.compareTo(BigDecimal.ONE)<0)throw bad("Minimum sifariş 1 ₼ olmalıdır.");
+  double fee=subtotal.compareTo(BigDecimal.valueOf(15))<0?1:2;
+  double total=subtotal.add(BigDecimal.valueOf(fee)).doubleValue();
+  if(input.getPrice()==null || Math.abs(input.getPrice()-total)>0.009)throw bad("Məhsul qiyməti dəyişib. Səbəti yeniləyin.");
+  Order o=Order.builder().customerId(input.getCustomerId()).products(lines).date(java.time.Instant.now().toString()).address(MerchantAuth.required(input.getAddress(),2000,"Ünvan")).status("CONFIRMED").price(total).description(input.getDescription()==null?"":input.getDescription().substring(0,Math.min(255,input.getDescription().length()))).isDisable(false).storeId(storeId).preparationStatus("NEW").build();
+  return dto(orders.save(o));
+ }
+ @Transactional(readOnly=true) public OrderDto getOrderById(Long id){return dto(orders.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)));}
+ @Transactional(readOnly=true) public List<OrderDto> getAllOrders(){return orders.findAll().stream().map(this::dto).toList();}
+ @Transactional public OrderDto updateOrder(Long id,OrderDto input) {
+  Order o=orders.lockById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+  String status=input.getStatus();Long courier=input.getCourierId();
+  if(courier==null || couriers.findById(courier).filter(c->!Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Kuryer tapılmadı.");
+  if("DELIVERING".equals(status) && "CONFIRMED".equals(o.getStatus()) && o.getCourierId()==null && (o.getStoreId()==null || "READY".equals(o.getPreparationStatus()))) {o.setCourierId(courier);o.setStatus(status);}
+  else if("DELIVERED".equals(status) && "DELIVERING".equals(o.getStatus()) && courier.equals(o.getCourierId()))o.setStatus(status);
+  else throw bad("Sifarişin vəziyyəti dəyişib və ya sifariş hazır deyil.");
+  return dto(orders.save(o));
+ }
+ public void deleteOrder(Long id){throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Sifarişi mağaza hesabından ləğv edin.");}
 }

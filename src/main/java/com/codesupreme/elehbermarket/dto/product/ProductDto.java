@@ -14,4 +14,8 @@ public class ProductDto {
     private String unit;
     private String imageUrl;
     private String category;
+    private Long storeId;
+    private String storeName;
+    private Boolean available;
+    private Boolean archived;
 }

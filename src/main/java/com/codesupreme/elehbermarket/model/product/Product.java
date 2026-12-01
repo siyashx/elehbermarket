@@ -25,4 +25,10 @@ public class Product {
     private String imageUrl;
 
     private String category;
+    private Long storeId;
+    private Boolean available;
+    private Boolean archived;
+    @ManyToOne(fetch=FetchType.EAGER)
+    @JoinColumn(name="store_id", insertable=false, updatable=false)
+    private com.codesupreme.elehbermarket.merchant.MerchantStore store;
 }

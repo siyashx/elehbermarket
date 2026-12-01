@@ -14,6 +14,11 @@ public class OrderDto {
     private Long id;
     private Long customerId;
     private Long courierId;
+    private Long storeId;
+    private String storeName;
+    private String storeAddress;
+    private String storePhone;
+    private String preparationStatus;
     private List<ProductItemDto> products;
     private String date;
     private String address;

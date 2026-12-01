@@ -1,0 +1,24 @@
+# Ələhbər Market API
+
+Java 17 / Spring Boot 3.3 / MariaDB. Customer, courier and store Flutter apps share `/api/v9` on HTTPS port 8090.
+
+## Store management
+
+`POST /merchant/register` accepts `name`, `phone`, `password` (8–128 characters), `address`; `POST /merchant/login` accepts `phone`, `password`. Both return `{token, store}`. Store endpoints require `Authorization: Bearer <token>`; sessions expire after 30 days and passwords use salted PBKDF2-HMAC-SHA256. Login and registration have an IP attempt limit.
+
+Authenticated endpoints under `/merchant`: `GET/PUT /me`, `PUT /password` (`currentPassword,password`), `POST /logout`, `GET/POST /products`, `PUT/DELETE /products/{id}`, `POST /images` (multipart `file`, JPG/PNG <=5MB), `GET /orders`, `GET /orders/{id}`, `PUT /orders/{id}/preparation` (`status`). Deleting a product archives it; it can be restored with `archived:false` through PUT. Availability and store opening hours toggle catalog visibility. Categories are a shared read-only taxonomy.
+
+New orders start as `CONFIRMED` / `NEW`; a store accepts them (`PREPARING`) then marks them `READY`. Couriers can then change `CONFIRMED` → `DELIVERING` → `DELIVERED`. A store can cancel an unclaimed order (`CANCELLED`). Preparation changes create customer notifications. Order updates use database locks. Prices and item descriptions are saved as order snapshots; the server verifies totals and one-store-per-order constraints. Existing orders are migrated to `READY`.
+
+Customer and courier read/login contracts remain compatible. Legacy unauthenticated catalog writes and order deletion are disabled. Store isolation is enforced by the server for product/order reads and writes. Existing customer/courier authentication is still the legacy API contract; store session authentication does not replace it.
+
+## Deploy
+
+Secrets stay in `/root/secrets/elehbermarket.env`; keystores are ignored by Git. Required runtime variables: `SPRING_DATASOURCE_URL` (`jdbc:mariadb://...`), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `SERVER_SSL_KEY_STORE_PASSWORD`. Keep `SPRING_JPA_HIBERNATE_DDL_AUTO=validate`. Uploads persist in `/root/elehbermarket-data/uploads` mounted at `/app/uploads`.
+
+1. Commit and push locally; on VPS `/root/elehbermarket`, run `git pull --ff-only`.
+2. Before the first deployment of this version, take a database backup and apply `migrations/001_multistore.sql` as schema owner. This migration is additive and repeatable. It assigns the existing catalog/orders to store 1. The limited runtime DB user needs DML access to the new tables as well (existing database-wide DML grant already covers them).
+3. Set a generated PBKDF2 password hash for the reserved `elehbermarket` store login, out of band; its migration default `!` cannot log in. Never commit the initial password.
+4. Run `./scripts/deploy.sh`. It runs tests, builds a versioned image, starts the container with host networking, waits for health, and restores the prior container if startup fails. Schema changes are not rolled back. The existing hourly TLS updater also includes this service.
+
+Run unit tests with `./mvnw test`. Use an isolated database for development; production schema is never created by the application.

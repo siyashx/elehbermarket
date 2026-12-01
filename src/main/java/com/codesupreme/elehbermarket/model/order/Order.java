@@ -22,12 +22,15 @@ public class Order {
 
     private String date;
 
+    @Column(length=2000)
     private String address;
 
     private String status;
 
     private Long customerId;
     private Long courierId;
+    private Long storeId;
+    private String preparationStatus;
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "order_products", joinColumns = @JoinColumn(name = "order_id"))
