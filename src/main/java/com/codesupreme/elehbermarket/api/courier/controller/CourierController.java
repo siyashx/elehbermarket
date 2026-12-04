@@ -15,6 +15,7 @@ public class CourierController {
 
     private final CourierService courierService;
     private final com.codesupreme.elehbermarket.merchant.AppAuth appAuth;
+    private final com.codesupreme.elehbermarket.merchant.CourierAccountDeletion accountDeletion;
 
     @PostMapping
     public ResponseEntity<CourierDto> create(@RequestBody CourierDto dto) {
@@ -42,6 +43,11 @@ public class CourierController {
 
     @PutMapping("/{id}")
     public ResponseEntity<CourierDto> update(@PathVariable Long id, @RequestBody CourierDto dto) {
+        // Released clients send this self-authenticated request from "Profili sil".
+        if (Boolean.TRUE.equals(dto.getIsDisable())) {
+            accountDeletion.delete(id);
+            return ResponseEntity.ok(CourierDto.builder().id(id).isDisable(true).build());
+        }
         return ResponseEntity.ok(courierService.updateCourier(id, dto));
     }
 

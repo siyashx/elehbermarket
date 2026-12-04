@@ -14,6 +14,8 @@ Customer and courier login responses add `sessionToken`; pass it as a Bearer tok
 
 ## Deploy
 
+Courier account deletion is initiated from **Profilim → Profili sil**. Released clients send an authenticated `PUT /courier/{id}` with `isDisable:true`; this self-service request now permanently deletes the courier account, sessions, push devices, inbox and related push receipts. Historical customer orders retain their transaction data but no longer reference the deleted courier. An active delivery must be completed before deletion. Courier order transitions and deletion lock the courier record consistently. Administrative blocking continues to use `/admin/couriers/{id}` and does not delete accounts.
+
 Secrets stay in `/root/secrets/elehbermarket.env`; keystores are ignored by Git. Required runtime variables: `SPRING_DATASOURCE_URL` (`jdbc:mariadb://...`), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `SERVER_SSL_KEY_STORE_PASSWORD`. Keep `SPRING_JPA_HIBERNATE_DDL_AUTO=validate`. Uploads persist in `/root/elehbermarket-data/uploads` mounted at `/app/uploads`.
 
 1. Commit and push locally; on VPS `/root/elehbermarket`, run `git pull --ff-only`.

@@ -57,9 +57,10 @@ public class OrderServiceImpl implements OrderService {
  @Transactional(readOnly=true) public OrderDto getOrderById(Long id){return dto(orders.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)));}
  @Transactional(readOnly=true) public List<OrderDto> getAllOrders(){return orders.findAll().stream().map(this::dto).toList();}
  @Transactional public OrderDto updateOrder(Long id,OrderDto input) {
-  Order o=orders.lockById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
   String status=input.getStatus();Long courier=input.getCourierId();
-  if(courier==null || couriers.findById(courier).filter(c->!Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Kuryer tapılmadı.");
+  // Use the same lock order as account deletion so a removed account cannot claim a delivery.
+  if(courier==null || couriers.lockById(courier).filter(c->!Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Kuryer tapılmadı.");
+  Order o=orders.lockById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
   if("DELIVERING".equals(status) && "CONFIRMED".equals(o.getStatus()) && o.getCourierId()==null && (o.getStoreId()==null || "READY".equals(o.getPreparationStatus()))) {o.setCourierId(courier);o.setStatus(status);}
   else if("DELIVERED".equals(status) && "DELIVERING".equals(o.getStatus()) && courier.equals(o.getCourierId()))o.setStatus(status);
   else throw bad("Sifarişin vəziyyəti dəyişib və ya sifariş hazır deyil.");

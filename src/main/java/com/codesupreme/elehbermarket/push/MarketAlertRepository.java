@@ -3,6 +3,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.time.Instant;
 import java.util.List;
 public interface MarketAlertRepository extends JpaRepository<MarketAlert,Long> {
+ List<MarketAlert> findByRoleAndOwnerId(String role,Long ownerId);
  List<MarketAlert> findTop100ByRoleAndOwnerIdOrderByIdDesc(String role,Long ownerId);
  long countByRoleAndOwnerIdAndReadAtIsNull(String role,Long ownerId);
  List<MarketAlert> findTop50ByDispatchedFalseAndNextAttemptAtBeforeOrderByIdAsc(Instant now);
