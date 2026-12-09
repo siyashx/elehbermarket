@@ -18,6 +18,7 @@ import java.util.*;
 @RestController @RequestMapping("/api/v9/merchant") @RequiredArgsConstructor
 public class MerchantController {
  private final MerchantAuth auth;
+ private final MerchantAccountDeletion accountDeletion;
  private final com.codesupreme.elehbermarket.push.OrderAlerts alerts;
  private final CatalogEditor catalogEditor;
  private final StoreRepository stores;
@@ -45,6 +46,7 @@ public class MerchantController {
  @PostMapping("/login") public MerchantAuth.LoginView login(@RequestBody Credentials c){return auth.login(c.phone(),c.password());}
  @PostMapping("/logout") public void logout(@RequestHeader(value="Authorization",required=false) String token){auth.logout(token);}
  @GetMapping("/me") public MerchantAuth.StoreView me(@RequestHeader(value="Authorization",required=false) String token){return auth.view(auth.require(token));}
+ @DeleteMapping("/me") @Transactional public void deleteAccount(@RequestHeader(value="Authorization",required=false) String token){accountDeletion.delete(auth.require(token).getId());}
  @PutMapping("/me") @Transactional public MerchantAuth.StoreView profile(@RequestHeader(value="Authorization",required=false) String token,@RequestBody Profile input){
   MerchantStore s=auth.require(token);s.setName(MerchantAuth.required(input.name(),150,"Mağaza adı"));s.setAddress(MerchantAuth.required(input.address(),500,"Ünvan"));if(input.open()!=null)s.setOpen(input.open());return auth.view(stores.save(s));
  }

@@ -54,3 +54,9 @@ Inbox/outbox records are saved in the order transaction. A scheduled worker only
 Before deploying, back up the DB and apply `migrations/004_push_notifications.sql` as schema owner. It adds push device, alert and delivery-receipt tables and preserves legacy customer inbox entries as read without sending old pushes. Runtime credentials: `GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-adminsdk.json`, `FIREBASE_PROJECT_ID=bakuappcraft-notifications`. Deployment mounts `/root/secrets/firebase-adminsdk.json` read-only. The service account stays outside Git and apps; only Firebase client configuration is in the native projects.
 
 Flutter shared package: `../packages/market_notifications` relative to each app. It handles permission, token rotation, foreground Android notifications, iOS presentation, background/terminated taps, order navigation, unread inbox and session changes. iOS requires 15.0+ for the Firebase SDK; push entitlement and remote-notification background mode are configured for three non-admin apps. Android compileSdk 37 is required by the notification plugin.
+
+## App Store review fixes (2026-12-09)
+
+Public product reads include closed stores with `storeOpen: false`; checkout continues to reject closed stores. The customer app starts in the public catalogue and asks for sign-in only for account actions.
+
+Authenticated `DELETE /api/v9/merchant/me` permanently removes the current merchant account, products, sessions and notification devices/inbox. Pending orders are cancelled and transaction snapshots are retained without the merchant account link. A delivery already in transit must finish first. Store writes and checkout lock the store to serialize with deletion.

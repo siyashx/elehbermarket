@@ -39,7 +39,7 @@ public class MerchantAuth {
   if(header==null || !header.startsWith("Bearer ")) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Hesabınıza daxil olun.");
   MerchantSession session=sessions.findById(digest(header.substring(7))).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Sessiya bitib."));
   if(session.getExpiresAt().isBefore(Instant.now())) {sessions.delete(session);throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Sessiya bitib.");}
-  MerchantStore store=stores.findById(session.getStoreId()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+  MerchantStore store=(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive() && !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly() ? stores.lockById(session.getStoreId()) : stores.findById(session.getStoreId())).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
   if(store.isDisabled())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Mağaza hesabı bloklanıb.");return store;
  }
  public static String phone(String raw) {

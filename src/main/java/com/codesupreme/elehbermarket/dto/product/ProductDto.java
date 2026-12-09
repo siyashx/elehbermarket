@@ -16,6 +16,7 @@ public class ProductDto {
     private String category;
     private Long storeId;
     private String storeName;
+    private Boolean storeOpen;
     private Boolean available;
     private Boolean archived;
 }
