@@ -96,6 +96,10 @@ public class AdminController {
   if(Boolean.TRUE.equals(c.getIsDisable()))appSessions.deleteByRoleAndOwnerId("CUSTOMER",id);customers.save(c);return customerService.getCustomerById(id);
  }
  @GetMapping("/couriers") public List<CourierDto> couriers(){return courierService.getAllCouriers();}
+ @GetMapping("/couriers/{id}/password") public Map<String,String> courierPassword(@PathVariable Long id){
+  var c=couriers.findById(id).orElseThrow(AdminController::missing);
+  return Map.of("password",Objects.toString(c.getPassword(),""));
+ }
  @GetMapping("/couriers/{id}") public CourierDto courier(@PathVariable Long id){if(!couriers.existsById(id))throw missing();return courierService.getCourierById(id);}
  @PutMapping("/couriers/{id}") @Transactional public CourierDto editCourier(@PathVariable Long id,@RequestBody AccountInput input){
   var c=couriers.findById(id).orElseThrow(AdminController::missing);if(input.fullName()!=null)c.setFullName(MerchantAuth.required(input.fullName(),150,"Ad soyad"));

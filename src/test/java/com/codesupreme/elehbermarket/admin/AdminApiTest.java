@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(properties={"market.admin-app-key-hash=85d8c962078bf22408ecc06ab2d6fe386ed450a5bb9548d400b4adec53974970","server.ssl.enabled=false","spring.datasource.url=jdbc:h2:mem:admin;DB_CLOSE_DELAY=-1","spring.datasource.driver-class-name=org.h2.Driver","spring.datasource.username=sa","spring.datasource.password=","spring.jpa.hibernate.ddl-auto=create-drop"})
 @AutoConfigureMockMvc @Transactional
 class AdminApiTest {
+ @Autowired com.codesupreme.elehbermarket.dao.courier.CourierRepository couriers;
  @Autowired MockMvc mvc;@Autowired ObjectMapper json;@Autowired StoreRepository stores;@Autowired ProductRepository products;@Autowired CategoryRepository categories;@Autowired OrderRepository orders;@Autowired CustomerRepository customers;@Autowired AppAuth appAuth;
  String token="direct-admin-application-key-1234567890";MerchantStore shop;Category category;
  @BeforeEach void setup()throws Exception{
@@ -72,4 +73,12 @@ class AdminApiTest {
   Customer c=customers.saveAndFlush(Customer.builder().fullName("Test").password("PreviousPassword").isDisable(false).build());String userToken=appAuth.issue("CUSTOMER",c.getId());
   mvc.perform(put("/api/v9/admin/customers/"+c.getId()).header("X-Admin-App-Key",token).contentType("application/json").content("{\"password\":\"NewPassword123\"}")).andExpect(status().isOk());mvc.perform(get("/api/v9/order").header("Authorization","Bearer "+userToken)).andExpect(status().isUnauthorized());
  }
+ @Test void courierPasswordIsAvailableOnlyFromProtectedAdminAction()throws Exception{
+  var c=couriers.saveAndFlush(com.codesupreme.elehbermarket.model.courier.Courier.builder().fullName("Test courier").phone("0009").password("TestCourier123").isDisable(false).isRequest(false).build());
+  String path="/api/v9/admin/couriers/"+c.getId()+"/password";
+  mvc.perform(get(path)).andExpect(status().isForbidden());
+  mvc.perform(get(path).header("X-Admin-App-Key",token)).andExpect(status().isOk()).andExpect(jsonPath("$.password").value("TestCourier123"));
+  mvc.perform(get("/api/v9/admin/couriers/"+c.getId()).header("X-Admin-App-Key",token)).andExpect(status().isOk()).andExpect(jsonPath("$.password").doesNotExist());
+ }
+
 }
