@@ -96,6 +96,10 @@ public class AdminController {
   if(Boolean.TRUE.equals(c.getIsDisable()))appSessions.deleteByRoleAndOwnerId("CUSTOMER",id);customers.save(c);return customerService.getCustomerById(id);
  }
  @GetMapping("/couriers") public List<CourierDto> couriers(){return courierService.getAllCouriers();}
+ @GetMapping("/customers/{id}/password") public Map<String,String> customerPassword(@PathVariable Long id){
+  var c=customers.findById(id).orElseThrow(AdminController::missing);
+  return Map.of("password",Objects.toString(c.getPassword(),""));
+ }
  @GetMapping("/couriers/{id}/password") public Map<String,String> courierPassword(@PathVariable Long id){
   var c=couriers.findById(id).orElseThrow(AdminController::missing);
   return Map.of("password",Objects.toString(c.getPassword(),""));

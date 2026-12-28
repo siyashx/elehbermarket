@@ -81,4 +81,14 @@ class AdminApiTest {
   mvc.perform(get("/api/v9/admin/couriers/"+c.getId()).header("X-Admin-App-Key",token)).andExpect(status().isOk()).andExpect(jsonPath("$.password").doesNotExist());
  }
 
+ @Test void customerPasswordIsAvailableOnlyFromProtectedAdminAction()throws Exception{
+  var c=customers.saveAndFlush(Customer.builder().fullName("Test customer").phone("0008").password("TestCustomer123").isDisable(false).build());
+  String path="/api/v9/admin/customers/"+c.getId()+"/password";
+  mvc.perform(get(path)).andExpect(status().isForbidden());
+  String customerToken=appAuth.issue("CUSTOMER",c.getId());
+  mvc.perform(get(path).header("Authorization","Bearer "+customerToken)).andExpect(status().isForbidden());
+  mvc.perform(get(path).header("X-Admin-App-Key",token)).andExpect(status().isOk()).andExpect(jsonPath("$.password").value("TestCustomer123"));
+  mvc.perform(get("/api/v9/admin/customers/"+c.getId()).header("X-Admin-App-Key",token)).andExpect(status().isOk()).andExpect(jsonPath("$.password").doesNotExist());
+ }
+
 }
