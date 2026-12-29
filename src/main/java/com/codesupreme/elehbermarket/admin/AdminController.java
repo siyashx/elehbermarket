@@ -27,6 +27,7 @@ import java.util.*;
 @RestController @RequestMapping("/api/v9/admin") @RequiredArgsConstructor
 public class AdminController {
  private final AppSessionRepository appSessions;
+ private final com.codesupreme.elehbermarket.push.PushDeviceRepository devices;
  private final com.codesupreme.elehbermarket.push.OrderAlerts alerts;
  private final SessionRepository merchantSessions;
  private final StoreRepository stores;
@@ -99,7 +100,7 @@ public class AdminController {
   if(input.fullName()!=null)c.setFullName(MerchantAuth.required(input.fullName(),150,"Ad soyad"));
   if(input.address()!=null){if(input.address().length()>255)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Ünvan ən çox 255 simvol olmalıdır.");c.setAddress(input.address());}
   if(input.isDisable()!=null)c.setIsDisable(input.isDisable());if(input.password()!=null&&!input.password().isEmpty()){accountPassword(input.password());c.setPassword(input.password());appSessions.deleteByRoleAndOwnerId("CUSTOMER",id);}
-  if(Boolean.TRUE.equals(c.getIsDisable()))appSessions.deleteByRoleAndOwnerId("CUSTOMER",id);customers.save(c);return customerService.getCustomerById(id);
+  if(Boolean.TRUE.equals(c.getIsDisable())){appSessions.deleteByRoleAndOwnerId("CUSTOMER",id);devices.deleteByRoleAndOwnerId("CUSTOMER",id);}customers.save(c);return customerService.getCustomerById(id);
  }
  @GetMapping("/couriers") public List<CourierDto> couriers(){return courierService.getAllCouriers();}
  @GetMapping("/customers/{id}/password") public Map<String,String> customerPassword(@PathVariable Long id){
@@ -116,9 +117,9 @@ public class AdminController {
   if (Boolean.TRUE.equals(input.isDisable()) && orders.existsByCourierIdAndStatus(id,"DELIVERING"))
    throw conflict("Kuryerin aktiv sifarişi var. Sifariş yekunlaşdıqdan sonra hesabı bağlaya bilərsiniz.");
   if(input.fullName()!=null)c.setFullName(MerchantAuth.required(input.fullName(),150,"Ad soyad"));
-  if(input.isDisable()!=null)c.setIsDisable(input.isDisable());if(input.isRequest()!=null)c.setIsRequest(input.isRequest());
+  if(input.isDisable()!=null)c.setIsDisable(input.isDisable());if(input.isRequest()!=null && c.getVerificationStatus()==null)c.setIsRequest(input.isRequest());
   if(input.password()!=null&&!input.password().isEmpty()){accountPassword(input.password());c.setPassword(input.password());appSessions.deleteByRoleAndOwnerId("COURIER",id);}
-  if(Boolean.TRUE.equals(c.getIsDisable()))appSessions.deleteByRoleAndOwnerId("COURIER",id);couriers.save(c);return courierService.getCourierById(id);
+  if(Boolean.TRUE.equals(c.getIsDisable())){appSessions.deleteByRoleAndOwnerId("COURIER",id);devices.deleteByRoleAndOwnerId("COURIER",id);}couriers.save(c);return courierService.getCourierById(id);
  }
  private void accountPassword(String password){if(password.length()<8||password.length()>128)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Yeni şifrə 8–128 simvol olmalıdır.");}
  @GetMapping("/orders") @Transactional(readOnly=true) public List<OrderDto> orders(@RequestParam(required=false) Long storeId){return (storeId==null?orders.findAll():orders.findByStoreId(storeId)).stream().sorted(Comparator.comparing(Order::getId).reversed()).map(orderService::dto).toList();}

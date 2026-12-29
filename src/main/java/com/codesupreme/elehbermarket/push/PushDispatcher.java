@@ -26,7 +26,8 @@ public class PushDispatcher {
   for(var a:alerts.findTop50ByDispatchedFalseAndNextAttemptAtBeforeOrderByIdAsc(Instant.now())){
    boolean retry=false;
    if(!merchantEnabled && "MERCHANT".equals(a.getRole())){a.setDispatched(true);alerts.save(a);continue;}
-   if("COURIER".equals(a.getRole())&&"READY".equals(a.getEvent())&&orders.findById(a.getOrderId()).filter(o->o.available(Instant.now())).isEmpty()){a.setDispatched(true);alerts.save(a);continue;}
+   if("COURIER".equals(a.getRole())&&"READY".equals(a.getEvent())&&orders.findById(a.getOrderId()).filter(o->o.available(Instant.now()) && !o.getDeclinedBy().contains(a.getOwnerId())).isEmpty()){a.setDispatched(true);alerts.save(a);continue;}
+   if("COURIER".equals(a.getRole()) && "READY".equals(a.getEvent()) && couriers.findById(a.getOwnerId()).filter(c->c.approved()).isEmpty()){a.setDispatched(true);continue;}
    if(a.getCreatedAt().isBefore(Instant.now().minusSeconds(3600))){a.setDispatched(true);alerts.save(a);continue;}
    for(var d:devices.findByRoleAndOwnerId(a.getRole(),a.getOwnerId())){
     if(!active(d)){devices.delete(d);continue;}

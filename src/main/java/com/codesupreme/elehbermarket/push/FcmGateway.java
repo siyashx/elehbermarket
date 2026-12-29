@@ -24,8 +24,8 @@ public class FcmGateway {
   try{
    var message=Message.builder().setToken(device.getToken()).setNotification(Notification.builder().setTitle(alert.getTitle()).setBody(alert.getMessage()).build())
     .putAllData(Map.of("alertId",alert.getId().toString(),"orderId",alert.getOrderId()==null?"":alert.getOrderId().toString(),"event",alert.getEvent(),"role",alert.getRole(),"ownerId",alert.getOwnerId().toString()))
-    .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).setNotification(AndroidNotification.builder().setChannelId("market_orders").setIcon("ic_stat_market").setSound("default").setTag("market-alert-"+alert.getId()).build()).build())
-    .setApnsConfig(ApnsConfig.builder().putHeader("apns-push-type","alert").putHeader("apns-priority","10").putHeader("apns-collapse-id","market-alert-"+alert.getId()).setAps(Aps.builder().setSound("default").setContentAvailable(true).build()).build()).build();
+    .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).setNotification(AndroidNotification.builder().setChannelId("market_alerts_v2").setIcon("ic_stat_market").setSound("market_chime").setTag("market-alert-"+alert.getId()).build()).build())
+    .setApnsConfig(ApnsConfig.builder().putHeader("apns-push-type","alert").putHeader("apns-priority","10").putHeader("apns-collapse-id","market-alert-"+alert.getId()).setAps(Aps.builder().setSound("market_chime.wav").setContentAvailable(true).build()).build()).build();
    FirebaseMessaging.getInstance(app).send(message);return Result.SENT;
   }catch(FirebaseMessagingException e){
    if(e.getMessagingErrorCode()==MessagingErrorCode.UNREGISTERED)return Result.INVALID;

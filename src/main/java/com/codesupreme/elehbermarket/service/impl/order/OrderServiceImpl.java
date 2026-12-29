@@ -41,6 +41,7 @@ public class OrderServiceImpl implements OrderService {
       .id(order.getId()).orderType(order.getOrderType()).products(List.of())
       .customerId(order.getCustomerId()).courierId(order.getCourierId())
       .description(order.getDescription()).price(order.getPrice()).goodsAmount(order.getGoodsAmount())
+      .courierNote(order.getCourierNote()).cancelCode(order.getCancelCode()).hasReceipt(order.getReceiptRef()!=null)
       .deliveryFee(1).address(order.getAddress()).building(order.getBuilding())
       .block(order.getBlock()).floor(order.getFloor()).blockCode(order.getBlockCode())
       .date(order.getDate()).createdAt(order.getCreatedAt()).expiresAt(order.getExpiresAt())
@@ -83,9 +84,9 @@ public class OrderServiceImpl implements OrderService {
  @Transactional public OrderDto updateOrder(Long id,OrderDto input) {
   String status=input.getStatus();Long courier=input.getCourierId();
   // Use the same lock order as account deletion so a removed account cannot claim a delivery.
-  if(courier==null || couriers.lockById(courier).filter(c->!Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Kuryer tapılmadı.");
+  if(courier==null || couriers.lockById(courier).filter(c->c.approved() && !Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Kuryer tapılmadı.");
   Order o=orders.lockById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-  if ("DELIVERING".equals(status) && o.available(java.time.Instant.now())) {
+  if ("DELIVERING".equals(status) && o.available(java.time.Instant.now()) && !o.getDeclinedBy().contains(courier)) {
    // Catalogue-era clients submit the entire product snapshot and cannot enter a shopping total.
    if (o.shopping() && input.getProducts()!=null) {
     throw new ResponseStatusException(HttpStatus.GONE, "Bu sifarişi götürmək üçün kuryer tətbiqini yeniləyin.");
@@ -95,8 +96,8 @@ public class OrderServiceImpl implements OrderService {
   } else if ("DELIVERED".equals(status) && "DELIVERING".equals(o.getStatus()) && courier.equals(o.getCourierId())) {
    if (o.shopping()) {
     var goods = input.getGoodsAmount();
-    if (goods == null || goods.signum() <= 0 || goods.compareTo(BigDecimal.TEN) > 0 || goods.stripTrailingZeros().scale() > 2)
-     throw bad("Alış məbləği 0,01–10 ₼ aralığında olmalıdır.");
+    if (goods == null || goods.signum() <= 0 || goods.precision() - (long)goods.scale() > 16 || goods.stripTrailingZeros().scale() > 2)
+     throw bad("Məhsul qiyməti müsbət olmalıdır. Ən çox iki qəpik rəqəmi daxil edin.");
     o.setGoodsAmount(goods);
     o.setPrice(goods.add(BigDecimal.ONE).doubleValue());
    }

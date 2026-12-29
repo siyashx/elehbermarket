@@ -43,7 +43,9 @@ public class AppAuth {
   AppSession s=require(req.getHeader("Authorization"));req.setAttribute("appSession",s);
   boolean customer="CUSTOMER".equals(s.getRole());
   if(path.startsWith("/api/v9/order")) {
-   if(method.equals("POST") && !customer && !path.matches("/api/v9/order/[0-9]+/(cancel|messages)"))deny();
+   if(!customer && couriers.findById(s.getOwnerId()).filter(c -> c.approved()).isEmpty())
+    throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Kuryer hesabının təsdiqi gözlənilir.");
+   if(method.equals("POST") && !customer && !path.matches("/api/v9/order/[0-9]+/(cancel|messages|decline|receipt)"))deny();
    if(method.equals("PUT") && customer)deny();
    if(method.equals("DELETE"))deny();
    if(method.equals("GET") && path.matches("/api/v9/order/[0-9]+")){Long id=Long.parseLong(path.substring(path.lastIndexOf('/')+1));if(orders.findById(id).filter(o->visible(o,s)).isEmpty())missing();}
@@ -56,6 +58,7 @@ public class AppAuth {
    Long id=Long.parseLong(path.substring(path.lastIndexOf('/')+1));boolean self=kind.equals(s.getRole())&&s.getOwnerId().equals(id);
    if(method.equals("DELETE") || (!method.equals("GET")&&!self))deny();
    if(method.equals("GET")&&!self){
+    if(!customer && couriers.findById(s.getOwnerId()).filter(c -> c.approved()).isEmpty())deny();
     boolean related=orders.findAll().stream().anyMatch(o->visible(o,s) && (!o.shopping() || ("DELIVERING".equals(o.getStatus()) && o.getCourierId()!=null)) && (kind.equals("CUSTOMER")?id.equals(o.getCustomerId()):customer&&id.equals(o.getCourierId())));
     if(!related)missing();
    }

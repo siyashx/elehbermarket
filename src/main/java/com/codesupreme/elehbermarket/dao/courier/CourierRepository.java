@@ -7,6 +7,7 @@ import java.util.Optional;
 
 public interface CourierRepository extends JpaRepository<Courier, Long> {
 
+    boolean existsByPhone(String phone);
     Optional<Courier> findByPhoneAndPassword(String phone, String password);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

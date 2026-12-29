@@ -12,7 +12,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @org.springframework.data.jpa.repository.Query("""
         select o from Order o where o.courierId = :id or
         (o.status='CONFIRMED' and o.courierId is null and o.preparationStatus='READY'
-        and (o.orderType is null or o.expiresAt > :now)) order by o.id
+        and :id not member of o.declinedBy and (o.orderType is null or o.expiresAt > :now)) order by o.id
         """)
     java.util.List<Order> courierFeed(@org.springframework.data.repository.query.Param("id") Long id,
         @org.springframework.data.repository.query.Param("now") java.time.Instant now);

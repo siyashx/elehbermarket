@@ -18,12 +18,13 @@ import java.time.Instant;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v9/order/{id}/messages")
+@RequestMapping("/api/v9")
 @RequiredArgsConstructor
 public class OrderChat {
     private final OrderRepository orders;
     private final OrderMessageRepository messages;
     private final OrderAlerts alerts;
+    private final com.codesupreme.elehbermarket.push.MarketAlertRepository inbox;
     private final AppAuth auth;
 
     public record Input(String text, String requestId) {}
@@ -32,7 +33,7 @@ public class OrderChat {
             return new Message(m.getId(), m.getSenderRole(), m.getBody(), m.getCreatedAt());
         }
     }
-    public record History(boolean active, List<Message> items) {}
+    public record History(boolean active, List<Message> items, long through) {}
 
     private boolean participant(Order o, AppSession session) {
         if (o.getCourierId() == null) return false;
@@ -43,16 +44,29 @@ public class OrderChat {
         };
     }
 
-    @GetMapping
+    private final com.codesupreme.elehbermarket.push.PushAccess access;
+
+    @GetMapping("/admin/orders/{id}/messages")
+    @Transactional(readOnly=true)
+    public History admin(@PathVariable Long id,@RequestParam(defaultValue="0") Long afterId,
+                         jakarta.servlet.http.HttpServletRequest req) {
+        access.require("ADMIN",req);
+        var order=orders.findById(id).orElseThrow(ShoppingOrders::missing);
+        var items=messages.findTop100ByOrderIdAndIdGreaterThanOrderByIdAsc(id,afterId);
+        return new History("DELIVERING".equals(order.getStatus()),items.stream().map(Message::from).toList(),0);
+    }
+
+    @GetMapping("/order/{id}/messages")
     @Transactional(readOnly = true)
     public History history(@PathVariable Long id, @RequestParam(defaultValue = "0") Long afterId) {
         var session = auth.current();
         var order = orders.findById(id).filter(o -> participant(o, session)).orElseThrow(ShoppingOrders::missing);
+        long through = inbox.lastChat(session.getRole(), session.getOwnerId(), id);
         var items = messages.findTop100ByOrderIdAndIdGreaterThanOrderByIdAsc(id, afterId);
-        return new History("DELIVERING".equals(order.getStatus()), items.stream().map(Message::from).toList());
+        return new History("DELIVERING".equals(order.getStatus()), items.stream().map(Message::from).toList(),items.size()<100?through:0);
     }
 
-    @PostMapping
+    @PostMapping("/order/{id}/messages")
     @Transactional
     public Message send(@PathVariable Long id, @RequestBody Input input) {
         var session = auth.current();

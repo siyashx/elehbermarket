@@ -32,6 +32,9 @@ public class OrderDto {
     private String blockCode;
     private java.time.Instant expiresAt;
     private String cancelReason;
+    private String cancelCode;
+    private String courierNote;
+    private boolean hasReceipt;
     private String requestId;
     private Boolean deliveryFeeAccepted;
     private java.math.BigDecimal goodsAmount;

@@ -62,6 +62,8 @@ public class ShoppingOrders {
         String floor = part(input.getFloor(), "Mərtəbə");
         String code = input.getBlockCode() == null || input.getBlockCode().isBlank()
             ? "" : part(input.getBlockCode(), "Blokun kodu");
+        String note = Objects.toString(input.getCourierNote(), "").trim();
+        if (note.length()>500) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kuryer üçün qeyd 500 simvoldan çox ola bilməz.");
         String requestId = requestKey(input.getRequestId());
         // Serialize retries per customer, even when two submissions arrive together.
         var customer = customers.lockById(input.getCustomerId())
@@ -71,7 +73,7 @@ public class ShoppingOrders {
             Order old = previous.get();
             if (description.equals(old.getDescription()) && building.equals(old.getBuilding())
                     && block.equals(old.getBlock()) && floor.equals(old.getFloor())
-                    && code.equals(old.getBlockCode())) return mapper.dto(old);
+                    && code.equals(old.getBlockCode()) && note.equals(Objects.toString(old.getCourierNote(),""))) return mapper.dto(old);
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Bu sorğu başqa sifariş üçün istifadə edilib.");
         }
         Instant now = Instant.now();
@@ -79,7 +81,7 @@ public class ShoppingOrders {
             .orderType("SHOPPING").customerId(customer.getId()).requestId(requestId)
             .status("CONFIRMED").preparationStatus("READY")
             .date(now.toString()).expiresAt(now.plus(WAIT)).isDisable(false)
-            .description(description).building(building).block(block).floor(floor).blockCode(code)
+            .courierNote(note).description(description).building(building).block(block).floor(floor).blockCode(code)
             .address("Bina " + building + ", blok " + block + ", mərtəbə " + floor)
             .products(new ArrayList<>()).build();
         orders.save(order);
@@ -93,6 +95,7 @@ public class ShoppingOrders {
         if ("COURIER".equals(session.getRole())) {
             if (!"DELIVERING".equals(order.getStatus()) || !session.getOwnerId().equals(order.getCourierId())) {
                 dto.setBlockCode(null);
+                if (order.getCourierId()==null) dto.setCourierNote(null);
                 dto.setCustomerPhone(null);
             }
             if (order.getCourierId() == null) {
@@ -113,6 +116,7 @@ public class ShoppingOrders {
     @Transactional(readOnly = true)
     public OrderDto detail(Long id, AppSession session) {
         var order = orders.findById(id).filter(o -> auth.visible(o, session)).orElseThrow(ShoppingOrders::missing);
+        if ("COURIER".equals(session.getRole()) && order.getDeclinedBy().contains(session.getOwnerId())) throw missing();
         return view(order, session);
     }
 
@@ -131,11 +135,20 @@ public class ShoppingOrders {
     }
 
     @Transactional
+    public void decline(Long id, AppSession session) {
+        if (!"COURIER".equals(session.getRole())) throw missing();
+        var order = orders.lockById(id).orElseThrow(ShoppingOrders::missing);
+        if (!order.available(Instant.now())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Sifariş artıq aktiv deyil.");
+        order.getDeclinedBy().add(session.getOwnerId());
+    }
+
+    @Transactional
     public void expire(Long id) {
         var order = orders.lockById(id).orElse(null);
         if (order == null || !order.shopping() || !"CONFIRMED".equals(order.getStatus())
                 || order.getCourierId() != null || order.getExpiresAt() == null
                 || order.getExpiresAt().isAfter(Instant.now())) return;
+        order.setCancelCode("NO_COURIER");
         cancelLocked(order, "4 dəqiqə ərzində kuryer tapılmadığı üçün sifariş ləğv edildi.");
     }
 

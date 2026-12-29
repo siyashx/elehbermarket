@@ -70,7 +70,7 @@ class CourierAccountDeletionTest {
     }
 
     @Test
-    void releasedClientRequestPermanentlyDeletesAccountAndRevokesAllAccess() throws Exception {
+    void releasedClientRequestKeepsAccountAndHistoryAndRevokesAllAccess() throws Exception {
         auth.issue("COURIER", courier.getId());
         String otherToken = auth.issue("COURIER", other.getId());
         var history = orders.saveAndFlush(Order.builder().courierId(courier.getId())
@@ -90,20 +90,20 @@ class CourierAccountDeletionTest {
                 .andExpect(jsonPath("$.phone").doesNotExist());
         em.flush(); em.clear();
 
-        assertFalse(couriers.existsById(courier.getId()));
+        assertTrue(couriers.findById(courier.getId()).orElseThrow().getIsDisable());
         assertTrue(couriers.existsById(other.getId()));
-        assertTrue(couriers.findByPhoneAndPassword("0500000001", "test-password").isEmpty());
+        assertTrue(couriers.findByPhoneAndPassword("0500000001", "test-password").isPresent());
         assertFalse(sessions.existsById(MerchantAuth.digest(token)));
         assertTrue(sessions.existsById(MerchantAuth.digest(otherToken)));
         assertTrue(devices.findByRoleAndOwnerId("COURIER", courier.getId()).isEmpty());
         assertEquals(1, devices.findByRoleAndOwnerId("CUSTOMER", courier.getId()).size());
         assertEquals(1, devices.findByRoleAndOwnerId("COURIER", other.getId()).size());
-        assertTrue(alerts.findByRoleAndOwnerId("COURIER", courier.getId()).isEmpty());
+        assertTrue(alerts.existsById(ownedAlert.getId()));
         assertTrue(alerts.existsById(customerAlert.getId()));
-        assertFalse(receipts.existsById(ownedAlert.getId() + ":device"));
+        assertTrue(receipts.existsById(ownedAlert.getId() + ":device"));
         assertTrue(receipts.existsById(customerAlert.getId() + ":device"));
         var retainedOrder = orders.findById(history.getId()).orElseThrow();
-        assertNull(retainedOrder.getCourierId());
+        assertEquals(courier.getId(),retainedOrder.getCourierId());
         assertEquals("DELIVERED", retainedOrder.getStatus());
         assertEquals(12.5, retainedOrder.getPrice());
         mvc.perform(get("/api/v9/courier/" + courier.getId())

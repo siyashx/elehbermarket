@@ -20,6 +20,8 @@ public class CustomerServiceImpl implements CustomerService {
 
     private final CustomerRepository customerRepository;
     private final OrderRepository orders;
+    private final com.codesupreme.elehbermarket.merchant.AppSessionRepository sessions;
+    private final com.codesupreme.elehbermarket.push.PushDeviceRepository devices;
 
     private CustomerDto toDto(Customer customer) {
         return CustomerDto.builder()
@@ -48,6 +50,11 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     public CustomerDto createCustomer(CustomerDto dto) {
+        if (dto.getPhone()==null || !dto.getPhone().matches("0[0-9]{9}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Telefon nömrəsini yoxlayın.");
+        if (customerRepository.existsByPhone(dto.getPhone()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Bu nömrə artıq qeydiyyatdan keçib.");
+        dto.setIsDisable(false);
         return toDto(customerRepository.save(toEntity(dto)));
     }
 
@@ -78,18 +85,26 @@ public class CustomerServiceImpl implements CustomerService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Profili silməzdən əvvəl aktiv sifarişinizi ləğv edin və ya çatdırılmasını gözləyin.");
             }
+            if (Boolean.TRUE.equals(dto.getIsDisable())) {
+                customer.setIsDisable(true);
+                devices.deleteByRoleAndOwnerId("CUSTOMER",id);
+                sessions.deleteByRoleAndOwnerId("CUSTOMER",id);
+                customerRepository.save(customer);
+                return CustomerDto.builder().id(id).isDisable(true).build();
+            }
+            if (Boolean.TRUE.equals(customer.getIsDisable())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             customer.setFullName(dto.getFullName());
             customer.setPhone(dto.getPhone());
             customer.setImageUrl(dto.getImageUrl());
             if(dto.getPassword()!=null && !dto.getPassword().isEmpty()) customer.setPassword(dto.getPassword());
             customer.setAddress(dto.getAddress());
-            customer.setIsDisable(dto.getIsDisable());
             return toDto(customerRepository.save(customer));
         }).orElse(null);
     }
 
     @Override
+    @Transactional
     public void deleteCustomer(Long id) {
-        customerRepository.deleteById(id);
+        updateCustomer(id,CustomerDto.builder().isDisable(true).build());
     }
 }

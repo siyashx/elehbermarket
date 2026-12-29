@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 public class CourierServiceImpl implements CourierService {
 
     private final CourierRepository courierRepository;
+    private final com.codesupreme.elehbermarket.merchant.CourierAccountDeletion deactivate;
 
     private CourierDto toDto(Courier courier) {
         return CourierDto.builder()
@@ -24,6 +25,7 @@ public class CourierServiceImpl implements CourierService {
                 .imageUrl(courier.getImageUrl())
                 .password(courier.getPassword())
                 .isRequest(courier.getIsRequest())
+                .verificationStatus(courier.approved() ? "APPROVED" : courier.getVerificationStatus())
                 .isDisable(courier.getIsDisable())
                 .createdAt(courier.getCreatedAt())
                 .build();
@@ -31,18 +33,26 @@ public class CourierServiceImpl implements CourierService {
 
     private Courier toEntity(CourierDto dto) {
         return Courier.builder()
-                .id(dto.getId())
                 .fullName(dto.getFullName())
                 .phone(dto.getPhone())
                 .imageUrl(dto.getImageUrl())
                 .password(dto.getPassword())
-                .isRequest(dto.getIsRequest())
-                .isDisable(dto.getIsDisable())
+                .isRequest(false)
+                .verificationStatus("REQUIRED")
+                .isDisable(false)
                 .build();
     }
 
     @Override
     public CourierDto createCourier(CourierDto dto) {
+        if (dto.getPhone() == null || !dto.getPhone().matches("0[0-9]{9}") ||
+                dto.getFullName() == null || dto.getFullName().isBlank() ||
+                dto.getPassword() == null || dto.getPassword().isBlank()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Ad, telefon və şifrəni yoxlayın.");
+        }
+        if (courierRepository.existsByPhone(dto.getPhone())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Bu nömrə artıq qeydiyyatdan keçib.");
+        }
         return toDto(courierRepository.save(toEntity(dto)));
     }
 
@@ -65,20 +75,22 @@ public class CourierServiceImpl implements CourierService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public CourierDto updateCourier(Long id, CourierDto dto) {
-        return courierRepository.findById(id).map(courier -> {
+        return courierRepository.lockById(id).map(courier -> {
+            if (Boolean.TRUE.equals(courier.getIsDisable()))
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
             courier.setFullName(dto.getFullName());
             courier.setPhone(dto.getPhone());
             courier.setImageUrl(dto.getImageUrl());
             if(dto.getPassword()!=null && !dto.getPassword().isEmpty()) courier.setPassword(dto.getPassword());
-            courier.setIsRequest(dto.getIsRequest());
-            courier.setIsDisable(dto.getIsDisable());
+            // Verification state is changed only through the review endpoints.
             return toDto(courierRepository.save(courier));
         }).orElse(null);
     }
 
     @Override
     public void deleteCourier(Long id) {
-        courierRepository.deleteById(id);
+        deactivate.delete(id);
     }
 }

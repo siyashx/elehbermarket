@@ -26,6 +26,13 @@ public class Courier {
     private String imageUrl;
 
     private String password;
+    @Column(length=16) private String verificationStatus;
+    @com.fasterxml.jackson.annotation.JsonIgnore @Column(length=512) private String selfieRef;
+    @com.fasterxml.jackson.annotation.JsonIgnore @Column(length=512) private String frontRef;
+    @com.fasterxml.jackson.annotation.JsonIgnore @Column(length=512) private String backRef;
+
+    public boolean approved() { return verificationStatus == null || "APPROVED".equals(verificationStatus); }
+    public boolean complete() { return selfieRef != null && frontRef != null && backRef != null; }
 
     private Boolean isRequest;
 

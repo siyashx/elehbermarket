@@ -13,10 +13,26 @@ public class OrderAlerts {
   if("CUSTOMER".equals(role)){var n=legacy.save(Notification.builder().customerId(owner).title(a.getTitle()).message(message).date(now.toString()).build());a.setLegacyNotificationId(n.getId());}
   alerts.save(a);
  }
+ public void verification(Long courierId, String status) {
+  Instant now=Instant.now();
+  boolean request="PENDING".equals(status);
+  var a=new MarketAlert();
+  a.setRole(request?"ADMIN":"COURIER");
+  a.setOwnerId(request?0L:courierId);
+  a.setEvent("VERIFICATION");
+  a.setTitle(request?"Yeni kuryer müraciəti":"Kuryer qeydiyyatı");
+  a.setMessage(switch(status) {
+   case "APPROVED" -> "Müraciətiniz təsdiqləndi. Sifariş götürə bilərsiniz.";
+   case "DECLINED" -> "Müraciətiniz rədd edildi. Sənədləri yenidən göndərə bilərsiniz.";
+   case "PENDING" -> "Kuryer #"+courierId+" yoxlama üçün sənəd göndərdi.";
+   default -> "Sənədləri yenidən yükləyin.";
+  });
+  a.setCreatedAt(now);a.setNextAttemptAt(now);alerts.save(a);
+ }
  public void shoppingCreated(Order o) {
   add("CUSTOMER",o.getCustomerId(),o,"CREATED","Sifarişiniz qeydə alındı. Kuryer axtarılır.");
   add("ADMIN",0L,o,"CREATED","Yeni alış sifarişi yaradıldı.");
-  couriers.findAll().stream().filter(c -> !Boolean.TRUE.equals(c.getIsDisable()))
+  couriers.findAll().stream().filter(c -> c.approved() && !Boolean.TRUE.equals(c.getIsDisable()))
       .forEach(c -> add("COURIER",c.getId(),o,"READY","Yeni sifariş var. Siyahıya baxıb götürə bilərsiniz."));
  }
  public void message(Order o, String senderRole) {

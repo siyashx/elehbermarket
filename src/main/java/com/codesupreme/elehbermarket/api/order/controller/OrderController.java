@@ -60,6 +60,11 @@ public class OrderController {
         return shopping.cancel(id, appAuth.current());
     }
 
+    @PostMapping("/{id}/decline")
+    public void decline(@PathVariable Long id) {
+        shopping.decline(id, appAuth.current());
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         orderService.deleteOrder(id);

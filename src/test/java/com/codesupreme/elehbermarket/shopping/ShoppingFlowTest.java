@@ -40,6 +40,8 @@ class ShoppingFlowTest {
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("market.admin-app-key-hash", () -> MerchantAuth.digest(ADMIN_KEY));
     }
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.codesupreme.elehbermarket.verification.PrivateImages images;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired CustomerRepository customers;
@@ -191,13 +193,82 @@ class ShoppingFlowTest {
         expiry.sweep();
         shopping.expire(active);
         shopping.expire(expired);
+        assertEquals("NO_COURIER",orders.findById(expired).orElseThrow().getCancelCode());
         assertEquals("CANCELLED",orders.findById(expired).orElseThrow().getStatus());
         assertEquals("DELIVERING",orders.findById(active).orElseThrow().getStatus());
         assertEquals(1,count(expired,"CUSTOMER",customerId,"CANCELLED"));
         assertFalse(orders.courierFeed(secondId,Instant.now()).stream().anyMatch(o -> o.getId().equals(expired)));
     }
 
-    @Test void chatOnlyForParticipantsAndActualPriceLimitedToTen() throws Exception {
+    @Test void declineOnlyHidesOneOfferAndReceiptIsPrivate() throws Exception {
+        var data=input();
+        data.put("courierNote","wait here");
+        long id=submit(data).get("id").asLong();
+        String path="/api/v9/order/"+id;
+        mvc.perform(get(path).header("Authorization",first)).andExpect(jsonPath("$.courierNote").isEmpty());
+        mvc.perform(post(path+"/decline").header("Authorization",first)).andExpect(status().is2xxSuccessful());
+        assertFalse(orders.courierFeed(firstId,Instant.now()).stream().anyMatch(o->o.getId().equals(id)));
+        assertTrue(orders.courierFeed(secondId,Instant.now()).stream().anyMatch(o->o.getId().equals(id)));
+        assertNotEquals(200,pickup(path,first));
+        assertEquals(200,pickup(path,second));
+        mvc.perform(get(path).header("Authorization",second)).andExpect(jsonPath("$.courierNote").value("wait here"));
+        String receipt=path+"/receipt";
+        org.mockito.Mockito.when(images.upload("bytes")).thenReturn("private");
+        org.mockito.Mockito.when(images.read("private")).thenReturn("bytes");
+        mvc.perform(post(receipt).header("Authorization",second).contentType("application/json")
+            .content("{\"image\":\"bytes\"}")).andExpect(status().isOk());
+        for(String token:List.of(user,second)) mvc.perform(get(receipt).header("Authorization",token))
+            .andExpect(jsonPath("$.image").value("bytes"));
+        for(String token:List.of(stranger,first)) mvc.perform(get(receipt).header("Authorization",token))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v9/admin/orders/"+id+"/receipt").header("X-Admin-App-Key",ADMIN_KEY))
+            .andExpect(jsonPath("$.image").value("bytes"));
+        mvc.perform(get("/api/v9/admin/orders/"+id+"/receipt")).andExpect(status().is4xxClientError());
+    }
+
+    @Test void deactivationPreservesBothAccountsAndOnlyAdminCanRestore() throws Exception {
+        for(var role:List.of("customer","courier")) {
+            boolean buyer=role.equals("customer");
+            long id=buyer?customerId:firstId;
+            String token=buyer?user:first;
+            var path="/api/v9/"+role+"/"+id;
+            var admin="/api/v9/admin/"+role+"s/"+id;
+            mvc.perform(put(path).header("Authorization",token).contentType("application/json").content("{\"isDisable\":true}"))
+                .andExpect(status().isOk());
+            mvc.perform(get(admin).header("X-Admin-App-Key",ADMIN_KEY)).andExpect(jsonPath("$.isDisable").value(true))
+                .andExpect(jsonPath("$.fullName").value(buyer?"Buyer":"One"));
+            mvc.perform(put(admin).header("X-Admin-App-Key",ADMIN_KEY).contentType("application/json").content("{\"isDisable\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.isDisable").value(false));
+            mvc.perform(get(path).header("Authorization",token)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test void cannotTakeOrdersUntilApproved() throws Exception {
+        var c=couriers.findById(firstId).orElseThrow();
+        c.setVerificationStatus("REQUIRED");
+        couriers.saveAndFlush(c);
+        var path=order();
+        String review="/api/v9/verification";
+        String manage="/api/v9/admin/couriers/"+firstId+"/verification";
+        assertEquals(403,pickup(path,first));
+        mvc.perform(post(review+"/approve").header("Authorization",first)).andExpect(status().isForbidden());
+        mvc.perform(post(review+"/submit").header("Authorization",first)).andExpect(status().isConflict());
+        org.mockito.Mockito.when(images.upload("sample")).thenReturn("private");
+        for(String slot:List.of("front","back","selfie")) mvc.perform(post(review+"/photo/"+slot)
+            .header("Authorization",first).contentType("application/json").content("{\"image\":\"sample\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(post(review+"/submit").header("Authorization",first)).andExpect(jsonPath("$.status").value("PENDING"));
+        assertEquals(403,pickup(path,first));
+        mvc.perform(post(manage+"/decline").header("X-Admin-App-Key",ADMIN_KEY)).andExpect(jsonPath("$.status").value("DECLINED"));
+        mvc.perform(post(review+"/submit").header("Authorization",first)).andExpect(status().isOk());
+        mvc.perform(post(manage+"/approve").header("X-Admin-App-Key",ADMIN_KEY)).andExpect(jsonPath("$.status").value("APPROVED"));
+        assertEquals(200,pickup(path,first));
+        mvc.perform(post(manage+"/reset").header("X-Admin-App-Key",ADMIN_KEY)).andExpect(status().isConflict());
+        mvc.perform(post(path+"/cancel").header("Authorization",user)).andExpect(status().isOk());
+        mvc.perform(post(manage+"/reset").header("X-Admin-App-Key",ADMIN_KEY)).andExpect(jsonPath("$.front").value(false));
+    }
+
+    @Test void chatOnlyForParticipantsAndAgreedPrice() throws Exception {
         long id=submit(input()).get("id").asLong();
         var path="/api/v9/order/"+id;
         assertEquals(200,pickup(path,first));
@@ -217,12 +288,26 @@ class ShoppingFlowTest {
             .andExpect(jsonPath("$.items[1].senderRole").value("COURIER")).andReturn().getResponse();
         long cursor=json.readTree(history.getContentAsByteArray()).get("items").get(0).get("id").asLong();
         mvc.perform(get(chat+"?afterId="+cursor).header("Authorization",first)).andExpect(jsonPath("$.items.length()").value(1));
-        for(String amount:List.of("0","-1","10.01","1.123","null"))
+        String audit="/api/v9/admin/orders/"+id+"/messages";
+        mvc.perform(get(audit).header("Authorization",user)).andExpect(status().is4xxClientError());
+        mvc.perform(get(audit).header("X-Admin-App-Key",ADMIN_KEY)).andExpect(jsonPath("$.items.length()").value(2));
+        mvc.perform(post(audit).header("X-Admin-App-Key",ADMIN_KEY).contentType("application/json").content(payload))
+            .andExpect(status().isMethodNotAllowed());
+        assertTrue(alerts.lastChat("CUSTOMER",customerId,id)>0);
+        long through=json.readTree(history.getContentAsByteArray()).get("through").asLong();
+        assertTrue(through>0);
+        mvc.perform(put("/api/v9/push/chats/"+id+"/read?role=CUSTOMER&through="+through)
+            .header("Authorization",user)).andExpect(status().isOk());
+        assertEquals(0,alerts.lastChat("CUSTOMER",customerId,id));
+        assertTrue(alerts.lastChat("COURIER",firstId,id)>0);
+        mvc.perform(put("/api/v9/push/inbox/read-all?role=COURIER").header("Authorization",first)).andExpect(status().isOk());
+        assertEquals(0,alerts.lastChat("COURIER",firstId,id));
+        for(String amount:List.of("0","-1","1.123","null"))
             mvc.perform(put(path).header("Authorization",first).contentType("application/json")
                 .content("{\"status\":\"DELIVERED\",\"goodsAmount\":"+amount+"}")).andExpect(status().isConflict());
         mvc.perform(put(path).header("Authorization",first).contentType("application/json")
-            .content("{\"status\":\"DELIVERED\",\"goodsAmount\":10.00,\"price\":999}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(11.0))
+            .content("{\"status\":\"DELIVERED\",\"goodsAmount\":23.25,\"price\":999}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(24.25))
             .andExpect(jsonPath("$.blockCode").isEmpty()).andExpect(jsonPath("$.customerPhone").isEmpty());
         assertEquals(1,count(id,"CUSTOMER",customerId,"DELIVERED"));
         mvc.perform(get(chat).header("Authorization",user)).andExpect(jsonPath("$.active").value(false));

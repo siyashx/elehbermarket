@@ -21,7 +21,15 @@ public class PushController {
   devices.findById(MerchantAuth.digest(input.token())).filter(d->who.role().equals(d.getRole())&&who.ownerId().equals(d.getOwnerId())).ifPresent(devices::delete);
  }
  @GetMapping("/inbox") @Transactional(readOnly=true) public Map<String,Object> inbox(@RequestParam String role,HttpServletRequest req){
-  var who=access.require(role,req);return Map.of("items",alerts.findTop100ByRoleAndOwnerIdOrderByIdDesc(role,who.ownerId()),"unread",alerts.countByRoleAndOwnerIdAndReadAtIsNull(role,who.ownerId()));
+  var who=access.require(role,req);
+  Map<String,Long> chats=new HashMap<>();
+  for (Object[] row:alerts.chatCounts(role,who.ownerId())) chats.put(row[0].toString(),(Long)row[1]);
+  return Map.of("items",alerts.findTop100ByRoleAndOwnerIdOrderByIdDesc(role,who.ownerId()),"unread",alerts.countByRoleAndOwnerIdAndReadAtIsNull(role,who.ownerId()),"chats",chats);
+ }
+ @PutMapping("/chats/{id}/read") @Transactional
+ public void chat(@RequestParam String role,@PathVariable Long id,@RequestParam Long through,HttpServletRequest req) {
+   var who=access.require(role,req);
+   alerts.readChat(role,who.ownerId(),id,through,Instant.now());
  }
  @PutMapping("/inbox/read-all") @Transactional public void readAll(@RequestParam String role,HttpServletRequest req){var who=access.require(role,req);alerts.markAll(role,who.ownerId(),Instant.now());}
  @PutMapping("/inbox/{id}/read") @Transactional public void read(@RequestParam String role,@PathVariable Long id,HttpServletRequest req){

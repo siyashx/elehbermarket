@@ -55,7 +55,15 @@ public class Order {
     private String cancelReason;
     @Column(length=64)
     private String requestId;
-    @Column(precision=5,scale=2)
+    @Column(length=500) private String courierNote;
+    @Column(length=32) private String cancelCode;
+    @com.fasterxml.jackson.annotation.JsonIgnore @Column(length=512) private String receiptRef;
+    @ElementCollection
+    @CollectionTable(name="rejected_offers", joinColumns=@JoinColumn(name="order_id"))
+    @Column(name="courier_id",nullable=false)
+    @Builder.Default
+    private java.util.Set<Long> declinedBy = new java.util.HashSet<>();
+    @Column(precision=18,scale=2)
     private java.math.BigDecimal goodsAmount;
 
     public boolean shopping() {
