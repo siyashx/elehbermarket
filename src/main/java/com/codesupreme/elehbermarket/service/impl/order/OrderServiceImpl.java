@@ -26,6 +26,7 @@ public class OrderServiceImpl implements OrderService {
  private final CustomerRepository customers;
  private static ResponseStatusException bad(String message){return new ResponseStatusException(HttpStatus.CONFLICT,message);}
  public OrderDto dto(Order o) {
+  if (o.shopping()) return shoppingDto(o);
   List<ProductItemDto> items=o.getProducts().stream().map(i->{
    ProductDto p;
    if(i.getSnapshotName()!=null) p=ProductDto.builder().id(i.getProductId()).name(i.getSnapshotName()).price(i.getSnapshotPrice()).unit(i.getSnapshotUnit()).imageUrl(i.getSnapshotImageUrl()).category(i.getSnapshotCategory()).storeId(o.getStoreId()).build();
@@ -35,6 +36,27 @@ public class OrderServiceImpl implements OrderService {
   return OrderDto.builder().id(o.getId()).customerId(o.getCustomerId()).courierId(o.getCourierId()).products(items).date(o.getDate()).address(o.getAddress()).status(o.getStatus()).price(o.getPrice()).description(o.getDescription()).isDisable(o.getIsDisable()).createdAt(o.getCreatedAt())
    .storeId(o.getStoreId()).storeName(s==null?"Ələhbər Market":s.getName()).storeAddress(s==null?"":s.getAddress()).storePhone(s==null || !Objects.toString(s.getPhone(),"").matches("[0-9+ ]+")?"":s.getPhone()).preparationStatus(o.getPreparationStatus()).build();
  }
+ private OrderDto shoppingDto(Order order) {
+  var result = OrderDto.builder()
+      .id(order.getId()).orderType(order.getOrderType()).products(List.of())
+      .customerId(order.getCustomerId()).courierId(order.getCourierId())
+      .description(order.getDescription()).price(order.getPrice()).goodsAmount(order.getGoodsAmount())
+      .deliveryFee(1).address(order.getAddress()).building(order.getBuilding())
+      .block(order.getBlock()).floor(order.getFloor()).blockCode(order.getBlockCode())
+      .date(order.getDate()).createdAt(order.getCreatedAt()).expiresAt(order.getExpiresAt())
+      .status(order.getStatus()).preparationStatus(order.getPreparationStatus())
+      .cancelReason(order.getCancelReason()).isDisable(false).build();
+  if ("DELIVERING".equals(order.getStatus()) && order.getCourierId()!=null) {
+   couriers.findById(order.getCourierId()).ifPresent(c -> {
+    result.setCourierPhone(c.getPhone()); result.setCourierName(c.getFullName());
+   });
+   customers.findById(order.getCustomerId()).ifPresent(c -> {
+    result.setCustomerPhone(c.getPhone()); result.setCustomerName(c.getFullName());
+   });
+  }
+  return result;
+ }
+
  @Transactional public OrderDto createOrder(OrderDto input) {
   if(input.getCustomerId()==null || customers.findById(input.getCustomerId()).filter(c->!Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Müştəri tapılmadı.");
   if(input.getProducts()==null || input.getProducts().isEmpty() || input.getProducts().size()>200)throw bad("Səbət boşdur və ya çox böyükdür.");
@@ -63,10 +85,25 @@ public class OrderServiceImpl implements OrderService {
   // Use the same lock order as account deletion so a removed account cannot claim a delivery.
   if(courier==null || couriers.lockById(courier).filter(c->!Boolean.TRUE.equals(c.getIsDisable())).isEmpty())throw bad("Kuryer tapılmadı.");
   Order o=orders.lockById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-  if("DELIVERING".equals(status) && "CONFIRMED".equals(o.getStatus()) && o.getCourierId()==null && (o.getStoreId()==null || "READY".equals(o.getPreparationStatus()))) {o.setCourierId(courier);o.setStatus(status);}
-  else if("DELIVERED".equals(status) && "DELIVERING".equals(o.getStatus()) && courier.equals(o.getCourierId()))o.setStatus(status);
+  if ("DELIVERING".equals(status) && o.available(java.time.Instant.now())) {
+   // Catalogue-era clients submit the entire product snapshot and cannot enter a shopping total.
+   if (o.shopping() && input.getProducts()!=null) {
+    throw new ResponseStatusException(HttpStatus.GONE, "Bu sifarişi götürmək üçün kuryer tətbiqini yeniləyin.");
+   }
+   o.setCourierId(courier);
+   o.setStatus(status);
+  } else if ("DELIVERED".equals(status) && "DELIVERING".equals(o.getStatus()) && courier.equals(o.getCourierId())) {
+   if (o.shopping()) {
+    var goods = input.getGoodsAmount();
+    if (goods == null || goods.signum() <= 0 || goods.compareTo(BigDecimal.TEN) > 0 || goods.stripTrailingZeros().scale() > 2)
+     throw bad("Alış məbləği 0,01–10 ₼ aralığında olmalıdır.");
+    o.setGoodsAmount(goods);
+    o.setPrice(goods.add(BigDecimal.ONE).doubleValue());
+   }
+   o.setStatus(status);
+  }
   else throw bad("Sifarişin vəziyyəti dəyişib və ya sifariş hazır deyil.");
   orders.save(o);alerts.stage(o,status);return dto(o);
  }
- public void deleteOrder(Long id){throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Sifarişi mağaza hesabından ləğv edin.");}
+ public void deleteOrder(Long id){throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Sifarişi silmək olmaz.");}
 }

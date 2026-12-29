@@ -21,7 +21,7 @@ import java.util.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.junit.jupiter.api.Assertions.*;
-@SpringBootTest(properties={"market.admin-app-key-hash=85d8c962078bf22408ecc06ab2d6fe386ed450a5bb9548d400b4adec53974970","server.ssl.enabled=false","spring.datasource.url=jdbc:h2:mem:admin;DB_CLOSE_DELAY=-1","spring.datasource.driver-class-name=org.h2.Driver","spring.datasource.username=sa","spring.datasource.password=","spring.jpa.hibernate.ddl-auto=create-drop"})
+@SpringBootTest(properties={"market.merchant-enabled=true","market.admin-app-key-hash=85d8c962078bf22408ecc06ab2d6fe386ed450a5bb9548d400b4adec53974970","server.ssl.enabled=false","spring.datasource.url=jdbc:h2:mem:admin;DB_CLOSE_DELAY=-1","spring.datasource.driver-class-name=org.h2.Driver","spring.datasource.username=sa","spring.datasource.password=","spring.jpa.hibernate.ddl-auto=create-drop"})
 @AutoConfigureMockMvc @Transactional
 class AdminApiTest {
  @Autowired com.codesupreme.elehbermarket.dao.courier.CourierRepository couriers;

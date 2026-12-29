@@ -1,7 +1,12 @@
 package com.codesupreme.elehbermarket.api.order.controller;
 
 import com.codesupreme.elehbermarket.dto.order.OrderDto;
+import com.codesupreme.elehbermarket.service.impl.order.ShoppingOrders;
 import com.codesupreme.elehbermarket.service.inter.order.OrderService;
+import com.codesupreme.elehbermarket.merchant.AppAuth;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,29 +19,45 @@ import java.util.List;
 public class OrderController {
 
     private final OrderService orderService;
-    private final com.codesupreme.elehbermarket.merchant.AppAuth appAuth;
+    private final ShoppingOrders shopping;
+    @Value("${market.merchant-enabled:false}")
+    private boolean merchantEnabled;
+    private final AppAuth appAuth;
 
     @PostMapping
     public ResponseEntity<OrderDto> create(@RequestBody OrderDto dto) {
         dto.setCustomerId(appAuth.current().getOwnerId());
+        if (dto.getProducts() == null || dto.getProducts().isEmpty()) {
+            return ResponseEntity.ok(shopping.create(dto));
+        }
+        if (!merchantEnabled) {
+            throw new ResponseStatusException(
+                HttpStatus.GONE, "Yeni sifariş vermək üçün tətbiqi yeniləyin.");
+        }
         return ResponseEntity.ok(orderService.createOrder(dto));
     }
 
     @GetMapping
     public ResponseEntity<List<OrderDto>> getAll() {
-        var session=appAuth.current();
-        return ResponseEntity.ok(orderService.getAllOrders().stream().filter(o->"CUSTOMER".equals(session.getRole())?session.getOwnerId().equals(o.getCustomerId()):session.getOwnerId().equals(o.getCourierId()) || ("CONFIRMED".equals(o.getStatus()) && o.getCourierId()==null && "READY".equals(o.getPreparationStatus()))).toList());
+        return ResponseEntity.ok(shopping.visibleTo(appAuth.current()));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<OrderDto> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(orderService.getOrderById(id));
+        return ResponseEntity.ok(shopping.detail(id, appAuth.current()));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<OrderDto> update(@PathVariable Long id, @RequestBody OrderDto dto) {
         dto.setCourierId(appAuth.current().getOwnerId());
-        return ResponseEntity.ok(orderService.updateOrder(id, dto));
+        OrderDto updated = orderService.updateOrder(id, dto);
+        if (!"DELIVERING".equals(updated.getStatus())) updated.setBlockCode(null);
+        return ResponseEntity.ok(updated);
+    }
+
+    @PostMapping("/{id}/cancel")
+    public OrderDto cancel(@PathVariable Long id) {
+        return shopping.cancel(id, appAuth.current());
     }
 
     @DeleteMapping("/{id}")

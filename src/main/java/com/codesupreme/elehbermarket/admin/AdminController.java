@@ -48,8 +48,11 @@ public class AdminController {
  private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Məlumat tapılmadı.");}
  private static ResponseStatusException conflict(String message){return new ResponseStatusException(HttpStatus.CONFLICT,message);}
  @GetMapping("/dashboard") @Transactional(readOnly=true) public Map<String,Object> dashboard(){
-  var os=orders.findAll();var ss=stores.findAll();var ps=products.findAll();var cs=customers.findAll();var rs=couriers.findAll();Map<String,Object> result=new LinkedHashMap<>();
-  result.put("stores",ss.size());result.put("products",ps.stream().filter(p->!Boolean.TRUE.equals(p.getArchived())).count());result.put("categories",categories.count());result.put("customers",cs.size());result.put("couriers",rs.size());result.put("orders",os.size());
+  var os=orders.findAll();var rs=couriers.findAll();Map<String,Object> result=new LinkedHashMap<>();
+  result.put("waitingOrders",os.stream().filter(o->"CONFIRMED".equals(o.getStatus())).count());
+  result.put("deliveringOrders",os.stream().filter(o->"DELIVERING".equals(o.getStatus())).count());
+  result.put("cancelledOrders",os.stream().filter(o->"CANCELLED".equals(o.getStatus())).count());
+  result.put("customers",customers.count());result.put("couriers",rs.size());result.put("orders",os.size());
   result.put("activeOrders",os.stream().filter(o->List.of("CONFIRMED","DELIVERING").contains(o.getStatus())).count());result.put("deliveredOrders",os.stream().filter(o->"DELIVERED".equals(o.getStatus())).count());result.put("courierRequests",rs.stream().filter(c->Boolean.TRUE.equals(c.getIsRequest())).count());return result;
  }
  private StoreView storeView(MerchantStore s){return new StoreView(s.getId(),s.getName(),s.getPhone(),s.getAddress(),s.isOpen(),s.isDisabled(),products.findByStoreId(s.getId()).stream().filter(p->!Boolean.TRUE.equals(p.getArchived())).count(),orders.findByStoreId(s.getId()).size());}
@@ -118,7 +121,7 @@ public class AdminController {
   if(o.getCustomerId()!=null)result.put("customer",customerService.getCustomerById(o.getCustomerId()));if(o.getCourierId()!=null)result.put("courier",courierService.getCourierById(o.getCourierId()));if(o.getStoreId()!=null)stores.findById(o.getStoreId()).ifPresent(s->result.put("store",storeView(s)));return result;
  }
  @PutMapping("/orders/{id}/cancel") @Transactional public OrderDto cancel(@PathVariable Long id){
-  Order o=orders.lockById(id).orElseThrow(AdminController::missing);if(!"CONFIRMED".equals(o.getStatus())||o.getCourierId()!=null)throw conflict("Yalnız kuryerə verilməmiş sifarişi ləğv etmək olar.");o.setStatus("CANCELLED");orders.save(o);
+  Order o=orders.lockById(id).orElseThrow(AdminController::missing);if(!"CONFIRMED".equals(o.getStatus())||o.getCourierId()!=null)throw conflict("Yalnız kuryerə verilməmiş sifarişi ləğv etmək olar.");o.setStatus("CANCELLED");o.setCancelReason("Sifarişi administrator ləğv etdi.");orders.save(o);
   alerts.stage(o,"CANCELLED");return orderService.dto(o);
  }
  @DeleteMapping("/orders/{id}") @Transactional public void deleteOrder(@PathVariable Long id){Order o=orders.lockById(id).orElseThrow(AdminController::missing);if(!List.of("DELIVERED","CANCELLED").contains(o.getStatus()))throw conflict("Aktiv sifarişi silmək olmaz. Əvvəl sifarişi ləğv edin.");orders.delete(o);}

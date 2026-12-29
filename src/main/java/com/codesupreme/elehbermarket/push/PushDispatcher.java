@@ -13,6 +13,7 @@ public class PushDispatcher {
  private final com.codesupreme.elehbermarket.dao.order.OrderRepository orders;
  private final MarketAlertRepository alerts;private final PushDeviceRepository devices;private final FcmGateway gateway;
  private final AppSessionRepository appSessions;private final SessionRepository merchantSessions;private final CustomerRepository customers;private final CourierRepository couriers;private final StoreRepository stores;
+ @Value("${market.merchant-enabled:false}") private boolean merchantEnabled;
  @Value("${market.admin-app-key-hash:}") private String adminHash;
  boolean active(PushDevice d){
   if("ADMIN".equals(d.getRole()))return adminHash.equals(d.getSessionHash());
@@ -24,7 +25,8 @@ public class PushDispatcher {
   if(!gateway.enabled())return;
   for(var a:alerts.findTop50ByDispatchedFalseAndNextAttemptAtBeforeOrderByIdAsc(Instant.now())){
    boolean retry=false;
-   if("COURIER".equals(a.getRole())&&"READY".equals(a.getEvent())&&orders.findById(a.getOrderId()).filter(o->"CONFIRMED".equals(o.getStatus())&&"READY".equals(o.getPreparationStatus())&&o.getCourierId()==null).isEmpty()){a.setDispatched(true);alerts.save(a);continue;}
+   if(!merchantEnabled && "MERCHANT".equals(a.getRole())){a.setDispatched(true);alerts.save(a);continue;}
+   if("COURIER".equals(a.getRole())&&"READY".equals(a.getEvent())&&orders.findById(a.getOrderId()).filter(o->o.available(Instant.now())).isEmpty()){a.setDispatched(true);alerts.save(a);continue;}
    if(a.getCreatedAt().isBefore(Instant.now().minusSeconds(3600))){a.setDispatched(true);alerts.save(a);continue;}
    for(var d:devices.findByRoleAndOwnerId(a.getRole(),a.getOwnerId())){
     if(!active(d)){devices.delete(d);continue;}

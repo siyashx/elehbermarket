@@ -13,9 +13,27 @@ public class OrderAlerts {
   if("CUSTOMER".equals(role)){var n=legacy.save(Notification.builder().customerId(owner).title(a.getTitle()).message(message).date(now.toString()).build());a.setLegacyNotificationId(n.getId());}
   alerts.save(a);
  }
+ public void shoppingCreated(Order o) {
+  add("CUSTOMER",o.getCustomerId(),o,"CREATED","Sifarişiniz qeydə alındı. Kuryer axtarılır.");
+  add("ADMIN",0L,o,"CREATED","Yeni alış sifarişi yaradıldı.");
+  couriers.findAll().stream().filter(c -> !Boolean.TRUE.equals(c.getIsDisable()))
+      .forEach(c -> add("COURIER",c.getId(),o,"READY","Yeni sifariş var. Siyahıya baxıb götürə bilərsiniz."));
+ }
+ public void message(Order o, String senderRole) {
+  if ("CUSTOMER".equals(senderRole)) {
+   add("COURIER",o.getCourierId(),o,"CHAT","Müştəridən yeni mesaj var.");
+  } else {
+   add("CUSTOMER",o.getCustomerId(),o,"CHAT","Kuryerdən yeni mesaj var.");
+  }
+ }
  public void created(Order o){add("CUSTOMER",o.getCustomerId(),o,"CREATED","Sifarişiniz qəbul edildi.");add("MERCHANT",o.getStoreId(),o,"CREATED","Yeni sifariş daxil oldu. Hazırlamağa başlayın.");add("ADMIN",0L,o,"CREATED","Yeni sifariş yaradıldı.");}
  public void stage(Order o,String stage){
   String text=switch(stage){case "CANCELLED"->"Sifariş ləğv edildi.";case "PREPARING"->"Mağaza sifarişinizi hazırlayır.";case "READY"->"Sifarişiniz hazırdır, kuryer gözlənilir.";case "DELIVERING"->"Kuryer sifarişinizi götürdü və yola çıxdı.";case "DELIVERED"->"Sifarişiniz çatdırıldı.";default->throw new IllegalArgumentException(stage);};
+  if ("CANCELLED".equals(stage)) {
+   if (o.getCancelReason()!=null) text=o.getCancelReason();
+   add("COURIER",o.getCourierId(),o,stage,text);
+  }
+  if ("DELIVERING".equals(stage) && o.shopping()) text="Kuryer sifarişinizi götürdü. İndi onunla əlaqə saxlaya bilərsiniz.";
   add("CUSTOMER",o.getCustomerId(),o,stage,text);add("ADMIN",0L,o,stage,text);
   if(!"PREPARING".equals(stage)&&!"READY".equals(stage))add("MERCHANT",o.getStoreId(),o,stage,text);
   if("READY".equals(stage))couriers.findAll().stream().filter(c->!Boolean.TRUE.equals(c.getIsDisable())).forEach(c->add("COURIER",c.getId(),o,stage,"Yeni hazır sifariş var. Çatdırılma üçün götürə bilərsiniz."));

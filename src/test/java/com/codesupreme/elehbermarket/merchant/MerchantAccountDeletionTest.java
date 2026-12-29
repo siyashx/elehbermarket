@@ -16,7 +16,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-@SpringBootTest(properties={"server.ssl.enabled=false","spring.datasource.url=jdbc:h2:mem:merchant-deletion;DB_CLOSE_DELAY=-1","spring.datasource.driver-class-name=org.h2.Driver","spring.datasource.username=sa","spring.datasource.password=","spring.jpa.hibernate.ddl-auto=create-drop"})
+@SpringBootTest(properties={"market.merchant-enabled=true","server.ssl.enabled=false","spring.datasource.url=jdbc:h2:mem:merchant-deletion;DB_CLOSE_DELAY=-1","spring.datasource.driver-class-name=org.h2.Driver","spring.datasource.username=sa","spring.datasource.password=","spring.jpa.hibernate.ddl-auto=create-drop"})
 @AutoConfigureMockMvc @Transactional
 class MerchantAccountDeletionTest {
  @Autowired MockMvc mvc; @Autowired StoreRepository stores; @Autowired ProductRepository products;

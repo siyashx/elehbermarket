@@ -32,7 +32,7 @@ public class AppAuth {
   if(!active)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Hesab aktiv deyil.");return s;
  }
  public AppSession current(){return (AppSession)((ServletRequestAttributes)RequestContextHolder.currentRequestAttributes()).getRequest().getAttribute("appSession");}
- public boolean visible(Order o,AppSession s){return "CUSTOMER".equals(s.getRole())?s.getOwnerId().equals(o.getCustomerId()):s.getOwnerId().equals(o.getCourierId()) || ("CONFIRMED".equals(o.getStatus()) && o.getCourierId()==null && "READY".equals(o.getPreparationStatus()));}
+ public boolean visible(Order o,AppSession s){return "CUSTOMER".equals(s.getRole())?s.getOwnerId().equals(o.getCustomerId()):s.getOwnerId().equals(o.getCourierId()) || o.available(Instant.now());}
  public void logout(HttpServletRequest req){AppSession s=require(req.getHeader("Authorization"));sessions.deleteById(s.getTokenHash());}
  public void check(HttpServletRequest req) {
   String path=org.springframework.web.util.UrlPathHelper.defaultInstance.getLookupPathForRequest(req),method=req.getMethod();
@@ -43,10 +43,10 @@ public class AppAuth {
   AppSession s=require(req.getHeader("Authorization"));req.setAttribute("appSession",s);
   boolean customer="CUSTOMER".equals(s.getRole());
   if(path.startsWith("/api/v9/order")) {
-   if(method.equals("POST") && !customer)deny();
+   if(method.equals("POST") && !customer && !path.matches("/api/v9/order/[0-9]+/(cancel|messages)"))deny();
    if(method.equals("PUT") && customer)deny();
    if(method.equals("DELETE"))deny();
-   if(path.matches("/api/v9/order/[0-9]+")){Long id=Long.parseLong(path.substring(path.lastIndexOf('/')+1));if(orders.findById(id).filter(o->visible(o,s)).isEmpty())missing();}
+   if(method.equals("GET") && path.matches("/api/v9/order/[0-9]+")){Long id=Long.parseLong(path.substring(path.lastIndexOf('/')+1));if(orders.findById(id).filter(o->visible(o,s)).isEmpty())missing();}
   } else if(path.startsWith("/api/v9/notification")) {
    if(!customer || (!method.equals("GET")&&!method.equals("POST")))deny();
    if(path.matches("/api/v9/notification/[0-9]+")){Long id=Long.parseLong(path.substring(path.lastIndexOf('/')+1));if(notifications.findById(id).filter(n->s.getOwnerId().equals(n.getCustomerId())).isEmpty())missing();}
@@ -56,7 +56,7 @@ public class AppAuth {
    Long id=Long.parseLong(path.substring(path.lastIndexOf('/')+1));boolean self=kind.equals(s.getRole())&&s.getOwnerId().equals(id);
    if(method.equals("DELETE") || (!method.equals("GET")&&!self))deny();
    if(method.equals("GET")&&!self){
-    boolean related=orders.findAll().stream().anyMatch(o->visible(o,s) && (kind.equals("CUSTOMER")?id.equals(o.getCustomerId()):customer&&id.equals(o.getCourierId())));
+    boolean related=orders.findAll().stream().anyMatch(o->visible(o,s) && (!o.shopping() || ("DELIVERING".equals(o.getStatus()) && o.getCourierId()!=null)) && (kind.equals("CUSTOMER")?id.equals(o.getCustomerId()):customer&&id.equals(o.getCourierId())));
     if(!related)missing();
    }
   }

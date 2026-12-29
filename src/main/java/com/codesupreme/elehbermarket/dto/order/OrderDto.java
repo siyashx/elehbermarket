@@ -25,6 +25,21 @@ public class OrderDto {
     private String status;
     private Double price;
     private String description;
+    private String orderType;
+    private String building;
+    private String block;
+    private String floor;
+    private String blockCode;
+    private java.time.Instant expiresAt;
+    private String cancelReason;
+    private String requestId;
+    private Boolean deliveryFeeAccepted;
+    private java.math.BigDecimal goodsAmount;
+    private Integer deliveryFee;
+    private String courierPhone;
+    private String courierName;
+    private String customerPhone;
+    private String customerName;
     private Boolean isDisable;
     private Date createdAt;
 }
