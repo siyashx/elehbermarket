@@ -4,6 +4,8 @@ import com.codesupreme.elehbermarket.model.order.Order;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
+    boolean existsByCustomerIdAndStatusIn(Long id, java.util.Collection<String> statuses);
+    boolean existsByCourierIdAndStatus(Long id, String status);
     java.util.List<Order> findByCustomerIdOrderByIdAsc(Long customerId);
     java.util.Optional<Order> findByCustomerIdAndRequestId(Long customerId, String requestId);
 

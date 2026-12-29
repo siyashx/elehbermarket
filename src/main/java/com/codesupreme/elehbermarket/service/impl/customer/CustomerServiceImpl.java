@@ -1,6 +1,10 @@
 package com.codesupreme.elehbermarket.service.impl.customer;
 
 import com.codesupreme.elehbermarket.dao.customer.CustomerRepository;
+import com.codesupreme.elehbermarket.dao.order.OrderRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import com.codesupreme.elehbermarket.dto.customer.CustomerDto;
 import com.codesupreme.elehbermarket.model.customer.Customer;
 import com.codesupreme.elehbermarket.service.inter.customer.CustomerService;
@@ -15,6 +19,7 @@ import java.util.stream.Collectors;
 public class CustomerServiceImpl implements CustomerService {
 
     private final CustomerRepository customerRepository;
+    private final OrderRepository orders;
 
     private CustomerDto toDto(Customer customer) {
         return CustomerDto.builder()
@@ -65,8 +70,14 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional
     public CustomerDto updateCustomer(Long id, CustomerDto dto) {
-        return customerRepository.findById(id).map(customer -> {
+        return customerRepository.lockById(id).map(customer -> {
+            if (Boolean.TRUE.equals(dto.getIsDisable()) &&
+                    orders.existsByCustomerIdAndStatusIn(id, List.of("CONFIRMED", "DELIVERING"))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Profili silməzdən əvvəl aktiv sifarişinizi ləğv edin və ya çatdırılmasını gözləyin.");
+            }
             customer.setFullName(dto.getFullName());
             customer.setPhone(dto.getPhone());
             customer.setImageUrl(dto.getImageUrl());

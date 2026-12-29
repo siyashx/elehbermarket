@@ -4,6 +4,9 @@ import com.codesupreme.elehbermarket.dao.courier.CourierRepository;
 import com.codesupreme.elehbermarket.dao.customer.CustomerRepository;
 import com.codesupreme.elehbermarket.dao.order.OrderRepository;
 import com.codesupreme.elehbermarket.merchant.AppAuth;
+import com.codesupreme.elehbermarket.merchant.MerchantAuth;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import com.codesupreme.elehbermarket.model.courier.Courier;
 import com.codesupreme.elehbermarket.model.customer.Customer;
 import com.codesupreme.elehbermarket.push.MarketAlertRepository;
@@ -32,6 +35,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "spring.datasource.password=","spring.jpa.hibernate.ddl-auto=create-drop"})
 @AutoConfigureMockMvc
 class ShoppingFlowTest {
+    private static final String ADMIN_KEY = UUID.randomUUID().toString();
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("market.admin-app-key-hash", () -> MerchantAuth.digest(ADMIN_KEY));
+    }
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired CustomerRepository customers;
@@ -121,6 +129,23 @@ class ShoppingFlowTest {
         mvc.perform(get(path).header("Authorization",first)).andExpect(jsonPath("$.blockCode").value("0055"))
             .andExpect(jsonPath("$.customerPhone").value("0500000011"));
         mvc.perform(get(path).header("Authorization",user)).andExpect(jsonPath("$.courierPhone").value("0500000022"));
+    }
+
+    @Test void cannotDisableEitherParticipantWithActiveOrder() throws Exception {
+        String path = order();
+        String disable = "{\"isDisable\":true}";
+        mvc.perform(put("/api/v9/customer/"+customerId).header("Authorization",user)
+            .contentType("application/json").content(disable)).andExpect(status().isConflict());
+        assertEquals(200, pickup(path, first));
+        for (String account : List.of("customers/"+customerId,"couriers/"+firstId)) {
+            mvc.perform(put("/api/v9/admin/"+account).header("X-Admin-App-Key",ADMIN_KEY)
+                .contentType("application/json").content(disable)).andExpect(status().isConflict());
+        }
+        mvc.perform(post(path+"/cancel").header("Authorization",first)).andExpect(status().isOk());
+        mvc.perform(put("/api/v9/admin/couriers/"+firstId).header("X-Admin-App-Key",ADMIN_KEY)
+            .contentType("application/json").content(disable)).andExpect(status().isOk());
+        mvc.perform(put("/api/v9/customer/"+customerId).header("Authorization",user)
+            .contentType("application/json").content(disable)).andExpect(status().isOk());
     }
 
     @Test void simultaneousPickupHasOneWinner() throws Exception {

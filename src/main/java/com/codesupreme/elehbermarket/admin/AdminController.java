@@ -93,7 +93,10 @@ public class AdminController {
  @GetMapping("/customers") public List<CustomerDto> customers(){return customerService.getAllCustomers();}
  @GetMapping("/customers/{id}") public CustomerDto customer(@PathVariable Long id){if(!customers.existsById(id))throw missing();return customerService.getCustomerById(id);}
  @PutMapping("/customers/{id}") @Transactional public CustomerDto editCustomer(@PathVariable Long id,@RequestBody AccountInput input){
-  var c=customers.findById(id).orElseThrow(AdminController::missing);if(input.fullName()!=null)c.setFullName(MerchantAuth.required(input.fullName(),150,"Ad soyad"));
+  var c=customers.lockById(id).orElseThrow(AdminController::missing);
+  if (Boolean.TRUE.equals(input.isDisable()) && orders.existsByCustomerIdAndStatusIn(id, List.of("CONFIRMED","DELIVERING")))
+   throw conflict("Müştərinin aktiv sifarişi var. Sifariş yekunlaşdıqdan sonra hesabı bağlaya bilərsiniz.");
+  if(input.fullName()!=null)c.setFullName(MerchantAuth.required(input.fullName(),150,"Ad soyad"));
   if(input.address()!=null){if(input.address().length()>255)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Ünvan ən çox 255 simvol olmalıdır.");c.setAddress(input.address());}
   if(input.isDisable()!=null)c.setIsDisable(input.isDisable());if(input.password()!=null&&!input.password().isEmpty()){accountPassword(input.password());c.setPassword(input.password());appSessions.deleteByRoleAndOwnerId("CUSTOMER",id);}
   if(Boolean.TRUE.equals(c.getIsDisable()))appSessions.deleteByRoleAndOwnerId("CUSTOMER",id);customers.save(c);return customerService.getCustomerById(id);
@@ -109,7 +112,10 @@ public class AdminController {
  }
  @GetMapping("/couriers/{id}") public CourierDto courier(@PathVariable Long id){if(!couriers.existsById(id))throw missing();return courierService.getCourierById(id);}
  @PutMapping("/couriers/{id}") @Transactional public CourierDto editCourier(@PathVariable Long id,@RequestBody AccountInput input){
-  var c=couriers.findById(id).orElseThrow(AdminController::missing);if(input.fullName()!=null)c.setFullName(MerchantAuth.required(input.fullName(),150,"Ad soyad"));
+  var c=couriers.lockById(id).orElseThrow(AdminController::missing);
+  if (Boolean.TRUE.equals(input.isDisable()) && orders.existsByCourierIdAndStatus(id,"DELIVERING"))
+   throw conflict("Kuryerin aktiv sifarişi var. Sifariş yekunlaşdıqdan sonra hesabı bağlaya bilərsiniz.");
+  if(input.fullName()!=null)c.setFullName(MerchantAuth.required(input.fullName(),150,"Ad soyad"));
   if(input.isDisable()!=null)c.setIsDisable(input.isDisable());if(input.isRequest()!=null)c.setIsRequest(input.isRequest());
   if(input.password()!=null&&!input.password().isEmpty()){accountPassword(input.password());c.setPassword(input.password());appSessions.deleteByRoleAndOwnerId("COURIER",id);}
   if(Boolean.TRUE.equals(c.getIsDisable()))appSessions.deleteByRoleAndOwnerId("COURIER",id);couriers.save(c);return courierService.getCourierById(id);
